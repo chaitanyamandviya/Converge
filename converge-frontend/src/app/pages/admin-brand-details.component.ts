@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { ApiService, Agency, AuditLog, Brand, Creator, ReelDeliverable } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
+import { SeoService } from '../services/seo.service';
 import { DashboardExitAware, DashboardExitController } from '../services/auth.guard';
 import { ConfirmModalComponent } from '../components/confirm-modal.component';
 import { AgencyFormModalComponent, AgencyFormPayload } from '../components/agency-form-modal.component';
@@ -620,10 +621,17 @@ export class AdminBrandDetailsComponent implements OnInit, OnDestroy, DashboardE
     private route: ActivatedRoute,
     private api: ApiService,
     private auth: AuthService,
-    private router: Router
+    private router: Router,
+    private seo: SeoService
   ) {}
 
   ngOnInit(): void {
+    this.seo.update({
+      title: 'Brand Details | Converge Admin',
+      description: 'Internal brand workspace management view.',
+      path: '/admin/brands',
+      robots: 'noindex, nofollow'
+    });
     this.route.params.subscribe(p => {
       this.brandId = p['id'];
       this.loadOverview();

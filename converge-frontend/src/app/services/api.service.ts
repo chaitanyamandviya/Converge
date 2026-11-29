@@ -26,7 +26,16 @@ export interface Brand {
 
 export interface Agency {
   id: string;
-  brandId: string;
+  brandId?: string | null;
+  code?: string;
+  slug?: string;
+  domain?: string;
+  currency?: string;
+  locale?: string;
+  instagramHandle?: string;
+  description?: string;
+  managerId?: string | null;
+  targetViewsGoal?: number | null;
   name: string;
   handle: string;
   monogram: string;
@@ -40,6 +49,89 @@ export interface Agency {
   auditedReelsCount: number;
   status: string;
   connectedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PartnerLinkRecord {
+  id: string;
+  brandId?: string | null;
+  agencyId?: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'DISCONNECTED';
+  initiatedByType: 'BRAND' | 'AGENCY';
+  roleBadge: string;
+  scopeDescription: string;
+  createdAt: string;
+  respondedAt?: string | null;
+  invitedEmail?: string;
+  invitedName?: string;
+  partnerType: 'BRAND' | 'AGENCY';
+  partnerId?: string | null;
+  partnerName: string;
+  partnerCode: string;
+  partnerEmail: string;
+  partnerContactName?: string;
+  partnerRegion?: string;
+  partnerRegistered: boolean;
+}
+
+export interface PartnerLinksBundle {
+  connected: PartnerLinkRecord[];
+  incomingRequests: PartnerLinkRecord[];
+  outgoingRequests: PartnerLinkRecord[];
+}
+
+export interface CampaignShareRecord {
+  id: string;
+  campaignId: string;
+  partnerType: 'BRAND' | 'AGENCY';
+  partnerId: string;
+  partnerName: string;
+  canContribute: boolean;
+  includeSpend: boolean;
+  createdAt: string;
+}
+
+export interface DeliverableShareMeta {
+  shareId: string;
+  shareScope: 'CREATOR' | 'DELIVERABLE';
+  sourceOwnerType: 'BRAND' | 'AGENCY';
+  sourceOwnerId: string;
+  sourceOwnerName: string;
+  includeSpend: boolean;
+  quotedCost?: number | null;
+  targetCampaignId?: string | null;
+  readOnly: boolean;
+}
+
+export interface DeliverableShareRecord {
+  id: string;
+  direction: 'OUTGOING' | 'INCOMING';
+  shareScope: 'CREATOR' | 'DELIVERABLE';
+  creatorId: string;
+  creatorName: string;
+  creatorHandle: string;
+  deliverableId?: string | null;
+  deliverableTitle?: string;
+  deliverableViews?: number | null;
+  deliverableThumbnail?: string | null;
+  sourceOwnerType: 'BRAND' | 'AGENCY';
+  sourceOwnerId: string;
+  sourceOwnerName: string;
+  targetType: 'BRAND' | 'AGENCY';
+  targetId: string;
+  targetName: string;
+  targetCampaignId?: string | null;
+  targetCampaignName?: string;
+  includeSpend: boolean;
+  quotedCost?: number | null;
+  status: 'ACTIVE' | 'REVOKED';
+  createdAt: string;
+}
+
+export interface DeliverableSharesBundle {
+  outgoing: DeliverableShareRecord[];
+  incoming: DeliverableShareRecord[];
 }
 
 export interface Creator {
@@ -270,7 +362,11 @@ export interface CampaignComplianceSummary {
 
 export interface CampaignSummary {
   id: string;
-  brandId: string;
+  brandId?: string | null;
+  agencyId?: string | null;
+  ownerType?: 'BRAND' | 'AGENCY';
+  ownerId?: string | null;
+  externalClientName?: string;
   name: string;
   status: 'ACTIVE' | 'PLANNING' | 'COMPLETED' | 'DRAFT';
   budgetAmount?: number | null;
@@ -292,11 +388,21 @@ export interface CampaignSummary {
   engagementRate: number;
   avgHookRatePct?: number | null;
   hookMeasuredReelsCount?: number;
+  sharedWithMe?: boolean;
+  shareId?: string | null;
+  sharedByName?: string;
+  sharedByType?: 'BRAND' | 'AGENCY';
+  canContribute?: boolean;
+  readOnly?: boolean;
 }
 
 export interface Campaign {
   id: string;
-  brandId: string;
+  brandId?: string | null;
+  agencyId?: string | null;
+  ownerType?: 'BRAND' | 'AGENCY';
+  ownerId?: string | null;
+  externalClientName?: string;
   name: string;
   status: 'ACTIVE' | 'PLANNING' | 'COMPLETED' | 'DRAFT';
   budgetAmount?: number | null;
@@ -341,10 +447,16 @@ export interface CampaignDetailBundle {
   brand: { id: string; name: string; currency: string };
   assignedCreators: CampaignCreatorEntry[];
   deliverables: ReelDeliverable[];
+  availableCreators?: Creator[];
   reelDeltas?: Record<string, ReelDeltaSummary>;
   complianceSummary?: CampaignComplianceSummary;
   deliverableCompliance?: Record<string, DeliverableComplianceStatus>;
   hashtagAnalytics?: HashtagPerfRow[];
+  sharedPartners?: CampaignShareRecord[];
+  canManage?: boolean;
+  canContribute?: boolean;
+  sharedWithMe?: boolean;
+  sharedByName?: string;
   stats: {
     viewsDelivered: number;
     totalInteractions: number;
@@ -446,12 +558,15 @@ export class ApiService {
   }
 
   getBrandOverview(brandId: string): Observable<{
+    workspaceType?: 'BRAND' | 'AGENCY';
     brand: Brand;
     agencies: Agency[];
     creators: Creator[];
     recentReels: ReelDeliverable[];
     deliverables?: ReelDeliverable[];
     campaigns?: CampaignSummary[];
+    sharedDeliverableMeta?: Record<string, DeliverableShareMeta>;
+    sharedCreatorMeta?: Record<string, DeliverableShareMeta>;
     hashtagAnalytics?: HashtagPerfRow[];
     creatorHashtags?: Record<string, string[]>;
     reelDeltas?: Record<string, ReelDeltaSummary>;
@@ -466,6 +581,10 @@ export class ApiService {
     };
   }> {
     return this.http.get<any>(`/api/brands/${brandId}`);
+  }
+
+  selfSetupBrand(payload: { name: string; region?: string; currency?: string; instagramHandle?: string; contactNumber?: string; description?: string }): Observable<Brand> {
+    return this.http.post<Brand>('/api/brands/self-setup', payload);
   }
 
   updateBrand(brandId: string, payload: Partial<Brand>): Observable<Brand> {
@@ -701,5 +820,254 @@ export class ApiService {
 
   removeCreatorFromCampaign(campaignId: string, creatorId: string): Observable<{ removed: boolean }> {
     return this.http.delete<{ removed: boolean }>(`/api/campaigns/${campaignId}/creators/${creatorId}`);
+  }
+
+  // ==================== STANDALONE AGENCY WORKSPACES ====================
+
+  listStandaloneAgencies(status?: string, search?: string): Observable<Agency[]> {
+    let params = new HttpParams();
+    if (status && status !== 'ALL') params = params.set('status', status);
+    if (search) params = params.set('search', search);
+    return this.http.get<Agency[]>('/api/agencies', { params });
+  }
+
+  createStandaloneAgency(payload: Partial<Agency> & { name: string }): Observable<Agency> {
+    return this.http.post<Agency>('/api/agencies', payload);
+  }
+
+  getAgencyOverview(agencyId: string): Observable<{
+    workspaceType: 'AGENCY';
+    agency: Agency;
+    brand: Brand;
+    connectedBrands: Brand[];
+    agencies: Agency[];
+    creators: Creator[];
+    recentReels: ReelDeliverable[];
+    deliverables: ReelDeliverable[];
+    campaigns: CampaignSummary[];
+    sharedDeliverableMeta?: Record<string, DeliverableShareMeta>;
+    sharedCreatorMeta?: Record<string, DeliverableShareMeta>;
+    hashtagAnalytics?: HashtagPerfRow[];
+    creatorHashtags?: Record<string, string[]>;
+    reelDeltas?: Record<string, ReelDeltaSummary>;
+    stats: {
+      totalReels: number;
+      totalReach: number;
+      avgEngagement: number;
+      avgHookRatePct?: number | null;
+      hookMeasuredReelsCount?: number;
+      connectedBrands: number;
+      activeAgencies: number;
+      totalCreators: number;
+    };
+  }> {
+    return this.http.get<any>(`/api/agencies/${agencyId}`);
+  }
+
+  updateStandaloneAgency(agencyId: string, payload: Partial<Agency>): Observable<Agency> {
+    return this.http.patch<Agency>(`/api/agencies/${agencyId}`, payload);
+  }
+
+  updateAgencySettings(agencyId: string, payload: Record<string, any>): Observable<Agency> {
+    return this.http.patch<Agency>(`/api/agencies/${agencyId}/settings`, payload);
+  }
+
+  deleteStandaloneAgency(agencyId: string): Observable<{ deleted: boolean }> {
+    return this.http.delete<{ deleted: boolean }>(`/api/agencies/${agencyId}`);
+  }
+
+  addAgencyCreator(agencyId: string, payload: Record<string, any>): Observable<Creator> {
+    return this.http.post<Creator>(`/api/agencies/${agencyId}/creators`, payload);
+  }
+
+  syncAgencyDeliverables(agencyId: string): Observable<{ syncedCount: number; verifiedCount?: number; pendingCount?: number; metaConfigured?: boolean; status: string; syncedAt: string }> {
+    return this.http.post<any>(`/api/agencies/${agencyId}/sync`, {});
+  }
+
+  bulkImportAgencyDeliverables(agencyId: string, payload: {
+    defaultCreatorId?: string;
+    defaultCampaignId?: string | null;
+    defaultCampaignTag?: string;
+    defaultCostQuoted?: number | string | null;
+    items: Array<{ reelUrl: string; creatorHandle?: string; title?: string; costQuoted?: string | number | null; campaignId?: string | null; campaignTag?: string; hookRatePct?: string | number | null }>;
+  }): Observable<{
+    addedCount: number;
+    skippedDuplicatesCount: number;
+    failedCount: number;
+    createdCreatorsCount: number;
+    deliverables: ReelDeliverable[];
+    errors: Array<{ row: number; reelUrl: string; reason: string }>;
+  }> {
+    return this.http.post<any>(`/api/agencies/${agencyId}/deliverables/bulk`, payload);
+  }
+
+  createAgencyCampaign(agencyId: string, payload: {
+    name: string;
+    externalClientName?: string;
+    status?: string;
+    budgetAmount?: number | null;
+    targetViewsGoal?: number | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    briefNotes?: string;
+    requiredHashtags?: string;
+    requireDisclosure?: boolean;
+  }): Observable<CampaignSummary> {
+    return this.http.post<CampaignSummary>(`/api/agencies/${agencyId}/campaigns`, payload);
+  }
+
+  updateAgencyCampaign(agencyId: string, campaignId: string, payload: {
+    name?: string;
+    externalClientName?: string;
+    status?: string;
+    budgetAmount?: number | null;
+    targetViewsGoal?: number | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    briefNotes?: string;
+    requiredHashtags?: string;
+    requireDisclosure?: boolean;
+  }): Observable<CampaignSummary> {
+    return this.http.put<CampaignSummary>(`/api/agencies/${agencyId}/campaigns/${campaignId}`, payload);
+  }
+
+  deleteAgencyCampaign(agencyId: string, campaignId: string): Observable<{ deleted: boolean }> {
+    return this.http.delete<{ deleted: boolean }>(`/api/agencies/${agencyId}/campaigns/${campaignId}`);
+  }
+
+  assignCreatorToAgencyCampaign(agencyId: string, campaignId: string, payload: {
+    creatorId: string;
+    agreedCost?: number | null;
+    expectedReels?: number;
+    notes?: string;
+  }): Observable<CampaignCreatorAssignment> {
+    return this.http.post<CampaignCreatorAssignment>(`/api/agencies/${agencyId}/campaigns/${campaignId}/creators`, payload);
+  }
+
+  removeCreatorFromAgencyCampaign(agencyId: string, campaignId: string, creatorId: string): Observable<{ removed: boolean }> {
+    return this.http.delete<{ removed: boolean }>(`/api/agencies/${agencyId}/campaigns/${campaignId}/creators/${creatorId}`);
+  }
+
+  listAgencySharedReports(agencyId: string): Observable<SharedReportRecord[]> {
+    return this.http.get<SharedReportRecord[]>(`/api/agencies/${agencyId}/share-reports`);
+  }
+
+  createAgencySharedReport(agencyId: string, payload: {
+    title: string;
+    campaignId?: string | null;
+    campaignFilter: string;
+    includeSpend: boolean;
+    expiryDays?: number | null;
+  }): Observable<SharedReportRecord> {
+    return this.http.post<SharedReportRecord>(`/api/agencies/${agencyId}/share-reports`, payload);
+  }
+
+  revokeAgencySharedReport(agencyId: string, reportId: string): Observable<{ revoked: boolean }> {
+    return this.http.delete<{ revoked: boolean }>(`/api/agencies/${agencyId}/share-reports/${reportId}`);
+  }
+
+  listAgencyAuditLogs(agencyId: string, category?: string, search?: string, page = 0, size = 10): Observable<{
+    items: AuditLog[];
+    total: number;
+    page: number;
+    size: number;
+  }> {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (category && category !== 'ALL') params = params.set('category', category);
+    if (search) params = params.set('search', search);
+    return this.http.get<any>(`/api/agencies/${agencyId}/audit-logs`, { params });
+  }
+
+  exportAgencyCsv(agencyId: string, campaign?: string): Observable<Blob> {
+    let params = new HttpParams();
+    if (campaign && campaign !== 'ALL') params = params.set('campaign', campaign);
+    return this.http.get(`/api/agencies/${agencyId}/export`, { params, responseType: 'blob' });
+  }
+
+  // ==================== BRAND <-> AGENCY COLLABORATIONS ====================
+
+  listPartnerLinks(workspaceType: 'BRAND' | 'AGENCY', workspaceId: string): Observable<PartnerLinksBundle> {
+    const params = new HttpParams().set('workspaceType', workspaceType).set('workspaceId', workspaceId);
+    return this.http.get<PartnerLinksBundle>('/api/collaborations/links', { params });
+  }
+
+  invitePartner(payload: {
+    workspaceType: 'BRAND' | 'AGENCY';
+    workspaceId: string;
+    partnerIdentifier: string;
+    partnerName?: string;
+    roleBadge?: string;
+    scopeDescription?: string;
+  }): Observable<PartnerLinkRecord> {
+    return this.http.post<PartnerLinkRecord>('/api/collaborations/links/invite', payload);
+  }
+
+  acceptPartnerLink(linkId: string): Observable<PartnerLinkRecord> {
+    return this.http.post<PartnerLinkRecord>(`/api/collaborations/links/${linkId}/accept`, {});
+  }
+
+  declinePartnerLink(linkId: string): Observable<PartnerLinkRecord> {
+    return this.http.post<PartnerLinkRecord>(`/api/collaborations/links/${linkId}/decline`, {});
+  }
+
+  disconnectPartnerLink(linkId: string): Observable<{ disconnected: boolean; revokedCampaignShares: number; revokedDeliverableShares: number }> {
+    return this.http.post<any>(`/api/collaborations/links/${linkId}/disconnect`, {});
+  }
+
+  getUnifiedCampaignDetail(campaignId: string): Observable<CampaignDetailBundle> {
+    return this.http.get<CampaignDetailBundle>(`/api/collaborations/campaigns/${campaignId}/detail`);
+  }
+
+  listCampaignShares(campaignId: string): Observable<CampaignShareRecord[]> {
+    return this.http.get<CampaignShareRecord[]>(`/api/collaborations/campaigns/${campaignId}/shares`);
+  }
+
+  shareCampaign(campaignId: string, payload: { partnerId: string; includeSpend: boolean }): Observable<CampaignShareRecord> {
+    return this.http.post<CampaignShareRecord>(`/api/collaborations/campaigns/${campaignId}/share`, payload);
+  }
+
+  revokeCampaignShare(campaignId: string, shareId: string): Observable<{ revoked: boolean }> {
+    return this.http.delete<{ revoked: boolean }>(`/api/collaborations/campaigns/${campaignId}/shares/${shareId}`);
+  }
+
+  contributeToSharedCampaign(campaignId: string, payload: {
+    agencyId: string;
+    creatorId: string;
+    deliverableIds?: string[];
+    expectedReels?: number;
+    includeSpend: boolean;
+    quotedCost?: number | null;
+  }): Observable<{ contributed: boolean; sharesCreated: number }> {
+    return this.http.post<any>(`/api/collaborations/campaigns/${campaignId}/contribute`, payload);
+  }
+
+  listDeliverableShares(workspaceType: 'BRAND' | 'AGENCY', workspaceId: string): Observable<DeliverableSharesBundle> {
+    const params = new HttpParams().set('workspaceType', workspaceType).set('workspaceId', workspaceId);
+    return this.http.get<DeliverableSharesBundle>('/api/collaborations/shares', { params });
+  }
+
+  createDeliverableShares(payload: {
+    sourceOwnerType: 'BRAND' | 'AGENCY';
+    sourceOwnerId: string;
+    targetId: string;
+    shareScope: 'CREATOR' | 'DELIVERABLE';
+    creatorId: string;
+    deliverableIds?: string[];
+    includeSpend: boolean;
+    quotedCost?: number | null;
+  }): Observable<DeliverableShareRecord[]> {
+    return this.http.post<DeliverableShareRecord[]>('/api/collaborations/shares', payload);
+  }
+
+  updateDeliverableShare(shareId: string, payload: {
+    includeSpend?: boolean;
+    quotedCost?: number | null;
+    targetCampaignId?: string | null;
+  }): Observable<DeliverableShareRecord> {
+    return this.http.patch<DeliverableShareRecord>(`/api/collaborations/shares/${shareId}`, payload);
+  }
+
+  revokeDeliverableShare(shareId: string): Observable<{ revoked: boolean }> {
+    return this.http.delete<{ revoked: boolean }>(`/api/collaborations/shares/${shareId}`);
   }
 }

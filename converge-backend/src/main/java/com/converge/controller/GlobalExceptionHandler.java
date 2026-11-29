@@ -1,5 +1,6 @@
 package com.converge.controller;
 
+import com.converge.service.AccountTypeMismatchException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,15 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(AccountTypeMismatchException.class)
+    public ResponseEntity<Map<String, String>> handleAccountTypeMismatch(AccountTypeMismatchException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", ex.getMessage() != null ? ex.getMessage() : "Account type mismatch.",
+                "registeredAccountType", ex.getRegisteredAccountType() != null ? ex.getRegisteredAccountType() : "",
+                "attemptedAccountType", ex.getAttemptedAccountType() != null ? ex.getAttemptedAccountType() : ""
+        ));
+    }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> handleAccessDenied(AccessDeniedException ex) {

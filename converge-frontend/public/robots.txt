@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Allow: /auth
+Allow: /privacy
+Allow: /terms
+Disallow: /workspace
+Disallow: /admin
+Disallow: /api/
+Disallow: /report/
+
+Sitemap: https://converge-etp.pages.dev/sitemap.xml

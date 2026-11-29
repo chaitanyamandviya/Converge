@@ -14,8 +14,8 @@ import { RouterLink } from '@angular/router';
           @if (showHomeLink()) {
             <a routerLink="/" class="hover:text-cv-ink transition-colors">Home</a>
           }
-          <a routerLink="/legal" [queryParams]="{tab: 'privacy'}" class="hover:text-cv-ink transition-colors">Privacy Policy</a>
-          <a routerLink="/legal" [queryParams]="{tab: 'terms'}" class="hover:text-cv-ink transition-colors">Terms of Service</a>
+          <a routerLink="/privacy" class="hover:text-cv-ink transition-colors">Privacy Policy</a>
+          <a routerLink="/terms" class="hover:text-cv-ink transition-colors">Terms of Service</a>
         </div>
       </div>
     </footer>

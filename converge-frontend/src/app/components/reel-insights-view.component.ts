@@ -84,7 +84,7 @@ import { safeExternalUrl } from '../utils/url-safety';
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:items-start">
         <div class="lg:col-span-4 bg-cv-card rounded-[4px] p-4 border border-cv-border flex flex-col gap-3">
           @if (reel.thumbnailUrl) {
-            <img [src]="reel.thumbnailUrl" [alt]="displayReelTitle(reel)" (error)="reel.thumbnailUrl = ''" class="w-full aspect-[4/5] max-h-[360px] object-cover rounded-[4px] bg-cv-well border border-cv-border-soft"/>
+            <img [src]="reel.thumbnailUrl" [alt]="displayReelTitle(reel) + ' Instagram Reel cover'" width="320" height="400" (error)="reel.thumbnailUrl = ''" class="w-full aspect-[4/5] max-h-[360px] object-cover rounded-[4px] bg-cv-well border border-cv-border-soft"/>
           } @else {
             <div class="w-full aspect-[4/5] max-h-[340px] rounded-[4px] bg-cv-well border border-cv-border-soft flex flex-col items-center justify-center text-cv-ink-muted text-xs gap-1">
               <span class="font-headline uppercase font-bold text-lg text-[#f54e26]">{{ reel.mediaType || 'REELS' }}</span>
@@ -206,7 +206,7 @@ import { safeExternalUrl } from '../utils/url-safety';
               <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                   @if (c.avatarUrl) {
-                    <img [src]="c.avatarUrl" [alt]="c.name" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
+                    <img [src]="c.avatarUrl" [alt]="c.name + ' profile avatar'" width="40" height="40" loading="lazy" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                   } @else {
                     <div class="w-10 h-10 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold flex items-center justify-center shrink-0">
                       {{ c.name.substring(0, 2).toUpperCase() }}

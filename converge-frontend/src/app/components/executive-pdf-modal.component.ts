@@ -39,14 +39,17 @@ import { formatPublishedDateLabel, formatReelKindLabel } from '../utils/reel-for
             <!-- Header Banner -->
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b-2 border-[#141414]">
               <div class="flex items-center gap-3.5">
-                <img src="/converge-logo.png" alt="Converge" class="w-10 h-10 rounded-[6px] object-contain border border-[#141414]/20 shrink-0"/>
+                <picture>
+                  <source srcset="/converge-logo.webp" type="image/webp" />
+                  <img src="/converge-logo.png" alt="Converge logo" width="40" height="40" class="w-10 h-10 rounded-[6px] object-contain border border-[#141414]/20 shrink-0"/>
+                </picture>
                 <div>
                   <p class="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f54e26]">
                     CONVERGE • {{ campaignFilter() === 'ALL' ? 'CAMPAIGN PERFORMANCE RECAP' : campaignFilter().toUpperCase() }}
                   </p>
-                  <h1 class="font-headline uppercase text-3xl font-bold tracking-[0.02em] text-[#141414] leading-none mt-1">
+                  <h2 class="font-headline uppercase text-3xl font-bold tracking-[0.02em] text-[#141414] leading-none mt-1">
                     {{ workspaceTitle() }}
-                  </h1>
+                  </h2>
                 </div>
               </div>
               <div class="text-left sm:text-right text-xs text-[#52535c] tabular-nums">

@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { ApiService, Creator, PublicReportBundle, ReelDeliverable } from '../services/api.service';
+import { SeoService } from '../services/seo.service';
 import { AppHeaderComponent } from '../components/app-header.component';
 import { AppFooterComponent } from '../components/app-footer.component';
 import { ThemeToggleComponent } from '../components/theme-toggle.component';
@@ -316,6 +317,7 @@ import { safeExternalUrl } from '../utils/url-safety';
 export class PublicReportComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ApiService);
+  private readonly seo = inject(SeoService);
 
   loading = signal(true);
   errorMsg = signal('');
@@ -385,6 +387,12 @@ export class PublicReportComponent implements OnInit {
 
   ngOnInit(): void {
     const token = this.route.snapshot.paramMap.get('token') || '';
+    this.seo.update({
+      title: 'Shared Campaign Report | Converge',
+      description: 'Private client-shared Instagram Reel campaign performance report on Converge.',
+      path: token ? `/report/${token}` : '/report',
+      robots: 'noindex, nofollow'
+    });
     if (!token) {
       this.loading.set(false);
       this.errorMsg.set('Missing share report token.');
@@ -394,6 +402,14 @@ export class PublicReportComponent implements OnInit {
       next: (data) => {
         this.bundle.set(data);
         this.loading.set(false);
+        if (data?.report?.title) {
+          this.seo.update({
+            title: `${data.report.title} — ${data.brand?.name || 'Converge'} Report`,
+            description: 'Verified Instagram Reel campaign performance report shared via Converge.',
+            path: `/report/${token}`,
+            robots: 'noindex, nofollow'
+          });
+        }
       },
       error: (err) => {
         this.errorMsg.set(err?.error?.error || 'Could not load this campaign report.');

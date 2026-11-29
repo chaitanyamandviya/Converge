@@ -33,8 +33,7 @@ public class CreatorController {
 
     @GetMapping("/{creatorId}/insights")
     public Map<String, Object> creatorInsights(@PathVariable UUID creatorId, Authentication auth) {
-        brandService.requireCreatorAccess(creatorId, auth);
-        return brandService.getCreatorInsights(creatorId, brandService.isAdmin(auth), auth != null ? auth.getName() : null);
+        return brandService.getCreatorInsightsForCaller(creatorId, auth);
     }
 
     @PutMapping("/{creatorId}/insights-profile")
@@ -65,7 +64,10 @@ public class CreatorController {
 
     @DeleteMapping("/{creatorId}")
     public Map<String, Object> deleteCreator(@PathVariable UUID creatorId, Authentication auth) {
-        brandService.requireCreatorAccess(creatorId, auth);
+        com.converge.entity.Creator creator = brandService.requireCreatorAccess(creatorId, auth);
+        if (creator.getBrandId() == null) {
+            brandService.requireCreatorManagementAccess(creatorId, auth);
+        }
         brandService.deleteCreator(creatorId, brandService.resolveActor(auth, "Workspace Manager"));
         return Map.of("deleted", true);
     }
@@ -82,12 +84,15 @@ public class CreatorController {
             @RequestBody Map<String, String> payload,
             Authentication auth) {
         brandService.requireCreatorManagementAccess(creatorId, auth);
-        return brandService.addReelDeliverable(creatorId, payload, brandService.resolveActor(auth, "Brand Manager"));
+        return brandService.addReelDeliverable(creatorId, payload, brandService.resolveActor(auth, "Workspace Manager"));
     }
 
     @DeleteMapping("/deliverables/{deliverableId}")
     public Map<String, Object> deleteDeliverable(@PathVariable UUID deliverableId, Authentication auth) {
-        brandService.requireDeliverableAccess(deliverableId, auth);
+        ReelDeliverable reel = brandService.requireDeliverableAccess(deliverableId, auth);
+        if (reel.getBrandId() == null) {
+            brandService.requireDeliverableManagementAccess(deliverableId, auth);
+        }
         brandService.deleteDeliverable(deliverableId);
         return Map.of("deleted", true);
     }
@@ -103,7 +108,6 @@ public class CreatorController {
 
     @GetMapping("/deliverables/{deliverableId}/insights")
     public Map<String, Object> deliverableInsights(@PathVariable UUID deliverableId, Authentication auth) {
-        brandService.requireDeliverableAccess(deliverableId, auth);
-        return brandService.getDeliverableInsights(deliverableId);
+        return brandService.getDeliverableInsightsForCaller(deliverableId, auth);
     }
 }

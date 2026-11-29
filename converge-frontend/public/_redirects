@@ -1,0 +1,11 @@
+# Clean single-hop 301 redirects (no redirect chains)
+/login   /auth 301
+/signup  /auth?mode=signup 301
+/agency  /workspace 301
+
+# Client-rendered authenticated/token SPA routes
+/workspace/* /index.csr.html 200
+/workspace   /index.csr.html 200
+/admin/*     /index.csr.html 200
+/admin       /index.csr.html 200
+/report/*    /index.csr.html 200

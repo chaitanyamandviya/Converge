@@ -39,6 +39,12 @@ public class BrandService {
     private final SharedReportRepository sharedReportRepository;
     private final CampaignRepository campaignRepository;
     private final CampaignCreatorRepository campaignCreatorRepository;
+    @Autowired(required = false)
+    private BrandAgencyLinkRepository brandAgencyLinkRepository;
+    @Autowired(required = false)
+    private CampaignShareRepository campaignShareRepository;
+    @Autowired(required = false)
+    private DeliverableShareRepository deliverableShareRepository;
     private final String adminEmail;
     private static final long AUTO_SYNC_COOLDOWN_SECONDS = 60L;
     private final java.util.concurrent.ConcurrentHashMap<String, Instant> recentSyncTimestamps =
@@ -139,24 +145,195 @@ public class BrandService {
         throw new AccessDeniedException("Only the Brand Manager or System Admin can manage partner agencies for this brand.");
     }
 
+    public Agency getAgency(UUID agencyId) {
+        return agencyRepository.findById(agencyId)
+                .orElseThrow(() -> new IllegalArgumentException("Agency not found."));
+    }
+
+    public boolean hasAgencyOwnerAccess(Agency agency, Authentication auth) {
+        if (agency == null || auth == null || !auth.isAuthenticated() || auth.getName() == null || auth.getName().isBlank()) {
+            return false;
+        }
+        if (isAdmin(auth)) {
+            return true;
+        }
+        if ("DRAFT".equalsIgnoreCase(agency.getStatus())) {
+            return false;
+        }
+        String callerEmail = auth.getName().trim().toLowerCase(Locale.ROOT);
+        if (agency.getContactEmail() == null || !agency.getContactEmail().equalsIgnoreCase(callerEmail)) {
+            return false;
+        }
+        UUID callerUid = extractAuthUserId(auth);
+        if (agency.getManagerId() != null) {
+            return callerUid != null && agency.getManagerId().equals(callerUid);
+        }
+        return isAuthVerified(auth);
+    }
+
+    public Agency requireAgencyOwnerAccess(UUID agencyId, Authentication auth) {
+        Agency agency = getAgency(agencyId);
+        if (isAdmin(auth) || hasAgencyOwnerAccess(agency, auth)) {
+            return agency;
+        }
+        throw new AccessDeniedException("You do not have access to this agency workspace.");
+    }
+
+    public List<Brand> findCallerOwnedBrands(Authentication auth) {
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) return List.of();
+        String callerEmail = auth.getName().trim().toLowerCase(Locale.ROOT);
+        return brandRepository.findByManagerEmailIgnoreCase(callerEmail).stream()
+                .filter(b -> hasBrandOwnerAccess(b, auth))
+                .toList();
+    }
+
+    public List<Agency> findCallerOwnedAgencies(Authentication auth) {
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) return List.of();
+        String callerEmail = auth.getName().trim().toLowerCase(Locale.ROOT);
+        return agencyRepository.findByContactEmailIgnoreCase(callerEmail).stream()
+                .filter(a -> hasAgencyOwnerAccess(a, auth))
+                .toList();
+    }
+
+    public boolean isAgencyOwnedCreator(Creator creator) {
+        if (creator == null) return false;
+        return "AGENCY".equalsIgnoreCase(creator.getOwnerType())
+                || (creator.getBrandId() == null && creator.getAgencyId() != null)
+                || isAgencyManagedCreator(creator);
+    }
+
+    public Optional<DeliverableShare> findActiveShareForCreator(Creator creator, Authentication auth) {
+        if (creator == null || creator.getId() == null || auth == null || deliverableShareRepository == null) {
+            return Optional.empty();
+        }
+        List<DeliverableShare> shares = deliverableShareRepository.findByCreatorIdAndStatus(creator.getId(), "ACTIVE");
+        if (shares.isEmpty()) return Optional.empty();
+        Set<UUID> callerBrandIds = new HashSet<>();
+        for (Brand b : findCallerOwnedBrands(auth)) callerBrandIds.add(b.getId());
+        Set<UUID> callerAgencyIds = new HashSet<>();
+        for (Agency a : findCallerOwnedAgencies(auth)) callerAgencyIds.add(a.getId());
+        for (DeliverableShare s : shares) {
+            if ("BRAND".equalsIgnoreCase(s.getTargetType()) && callerBrandIds.contains(s.getTargetId())) {
+                return Optional.of(s);
+            }
+            if ("AGENCY".equalsIgnoreCase(s.getTargetType()) && callerAgencyIds.contains(s.getTargetId())) {
+                return Optional.of(s);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Optional<DeliverableShare> findActiveShareForDeliverable(ReelDeliverable reel, Authentication auth) {
+        if (reel == null || reel.getId() == null || auth == null || deliverableShareRepository == null) {
+            return Optional.empty();
+        }
+        Set<UUID> callerBrandIds = new HashSet<>();
+        for (Brand b : findCallerOwnedBrands(auth)) callerBrandIds.add(b.getId());
+        Set<UUID> callerAgencyIds = new HashSet<>();
+        for (Agency a : findCallerOwnedAgencies(auth)) callerAgencyIds.add(a.getId());
+
+        for (DeliverableShare s : deliverableShareRepository.findByDeliverableIdAndStatus(reel.getId(), "ACTIVE")) {
+            if ("BRAND".equalsIgnoreCase(s.getTargetType()) && callerBrandIds.contains(s.getTargetId())) {
+                return Optional.of(s);
+            }
+            if ("AGENCY".equalsIgnoreCase(s.getTargetType()) && callerAgencyIds.contains(s.getTargetId())) {
+                return Optional.of(s);
+            }
+        }
+        if (reel.getCreatorId() != null) {
+            for (DeliverableShare s : deliverableShareRepository.findByCreatorIdAndStatus(reel.getCreatorId(), "ACTIVE")) {
+                if (!"CREATOR".equalsIgnoreCase(s.getShareScope())) continue;
+                if ("BRAND".equalsIgnoreCase(s.getTargetType()) && callerBrandIds.contains(s.getTargetId())) {
+                    return Optional.of(s);
+                }
+                if ("AGENCY".equalsIgnoreCase(s.getTargetType()) && callerAgencyIds.contains(s.getTargetId())) {
+                    return Optional.of(s);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private boolean hasSharedCampaignReadAccessForCreator(Creator creator, Authentication auth) {
+        if (creator == null || auth == null || campaignShareRepository == null || campaignCreatorRepository == null) {
+            return false;
+        }
+        Set<UUID> callerBrandIds = new HashSet<>();
+        for (Brand b : findCallerOwnedBrands(auth)) callerBrandIds.add(b.getId());
+        Set<UUID> callerAgencyIds = new HashSet<>();
+        for (Agency a : findCallerOwnedAgencies(auth)) callerAgencyIds.add(a.getId());
+        for (CampaignCreator cc : campaignCreatorRepository.findByCreatorId(creator.getId())) {
+            for (CampaignShare cs : campaignShareRepository.findByCampaignIdAndStatusOrderByCreatedAtDesc(cc.getCampaignId(), "ACTIVE")) {
+                if ("BRAND".equalsIgnoreCase(cs.getPartnerType()) && callerBrandIds.contains(cs.getPartnerId())) {
+                    return true;
+                }
+                if ("AGENCY".equalsIgnoreCase(cs.getPartnerType()) && callerAgencyIds.contains(cs.getPartnerId())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public Creator requireCreatorAccess(UUID creatorId, Authentication auth) {
         Creator creator = creatorRepository.findById(creatorId)
                 .orElseThrow(() -> new IllegalArgumentException("Creator not found."));
-        Brand brand = requireBrandAccess(creator.getBrandId(), auth);
-        Optional<Agency> scopedAgency = resolveScopedAgencyForCaller(brand, auth);
-        if (scopedAgency.isPresent() && !creatorBelongsToAgency(creator, scopedAgency.get())) {
-            throw new AccessDeniedException("You only have access to creators onboarded by your agency.");
+        if (isAdmin(auth)) {
+            return creator;
         }
-        return creator;
+        // Standalone or agency-owned creator
+        if ("AGENCY".equalsIgnoreCase(creator.getOwnerType()) || (creator.getBrandId() == null && creator.getAgencyId() != null)) {
+            if (creator.getAgencyId() != null) {
+                Optional<Agency> agOpt = agencyRepository.findById(creator.getAgencyId());
+                if (agOpt.isPresent() && hasAgencyOwnerAccess(agOpt.get(), auth)) {
+                    return creator;
+                }
+            }
+            if (findActiveShareForCreator(creator, auth).isPresent() || hasSharedCampaignReadAccessForCreator(creator, auth)) {
+                return creator;
+            }
+            if (creator.getBrandId() != null) {
+                Brand brand = getBrand(creator.getBrandId());
+                if (hasBrandOwnerAccess(brand, auth)) {
+                    return creator;
+                }
+            }
+            throw new AccessDeniedException("You do not have access to this creator.");
+        }
+        // Brand-owned creator
+        if (creator.getBrandId() != null) {
+            Brand brand = getBrand(creator.getBrandId());
+            if (hasBrandOwnerAccess(brand, auth)) {
+                return creator;
+            }
+            Optional<Agency> scopedAgency = resolveScopedAgencyForCaller(brand, auth);
+            if (scopedAgency.isPresent() && creatorBelongsToAgency(creator, scopedAgency.get())) {
+                return creator;
+            }
+            if (findActiveShareForCreator(creator, auth).isPresent() || hasSharedCampaignReadAccessForCreator(creator, auth)) {
+                return creator;
+            }
+        }
+        throw new AccessDeniedException("You do not have access to this creator.");
     }
 
     public ReelDeliverable requireDeliverableAccess(UUID deliverableId, Authentication auth) {
         ReelDeliverable reel = reelRepository.findById(deliverableId)
                 .orElseThrow(() -> new IllegalArgumentException("Deliverable not found."));
+        if (isAdmin(auth)) {
+            return reel;
+        }
+        if (findActiveShareForDeliverable(reel, auth).isPresent()) {
+            return reel;
+        }
         if (reel.getCreatorId() != null) {
             requireCreatorAccess(reel.getCreatorId(), auth);
-        } else {
+        } else if (reel.getAgencyId() != null && reel.getBrandId() == null) {
+            requireAgencyOwnerAccess(reel.getAgencyId(), auth);
+        } else if (reel.getBrandId() != null) {
             requireBrandAccess(reel.getBrandId(), auth);
+        } else {
+            throw new AccessDeniedException("You do not have access to this deliverable.");
         }
         return reel;
     }
@@ -167,26 +344,42 @@ public class BrandService {
     }
 
     /**
-     * Deliverables and creator profile settings for agency-added creators are managed solely
-     * by the partner agency. Brand Managers and Admins retain view and delete access only.
+     * Deliverables and creator profile settings can only be modified by the workspace that owns
+     * the creator (Agency for agency-owned creators; Brand for direct brand-owned creators).
      */
     public Creator requireCreatorManagementAccess(UUID creatorId, Authentication auth) {
         Creator creator = requireCreatorAccess(creatorId, auth);
-        if (isAgencyManagedCreator(creator)) {
-            Brand brand = getBrand(creator.getBrandId());
-            Optional<Agency> scopedAgency = resolveScopedAgencyForCaller(brand, auth);
-            if (scopedAgency.isEmpty()) {
-                throw new AccessDeniedException(
-                        "Deliverables and creator settings for agency-added creators are managed by the partner agency. Brand access is view and delete only.");
+        if (isAgencyOwnedCreator(creator)) {
+            if (creator.getAgencyId() != null) {
+                Optional<Agency> agOpt = agencyRepository.findById(creator.getAgencyId());
+                if (agOpt.isPresent() && hasAgencyOwnerAccess(agOpt.get(), auth)) {
+                    return creator;
+                }
             }
+            if (creator.getBrandId() != null) {
+                Brand brand = getBrand(creator.getBrandId());
+                Optional<Agency> scopedAgency = resolveScopedAgencyForCaller(brand, auth);
+                if (scopedAgency.isPresent() && creatorBelongsToAgency(creator, scopedAgency.get())) {
+                    return creator;
+                }
+            }
+            throw new AccessDeniedException(
+                    "Deliverables and creator settings for agency-managed creators can only be edited by the owning agency.");
         }
-        return creator;
+        if (creator.getBrandId() != null && (isAdmin(auth) || hasBrandOwnerAccess(getBrand(creator.getBrandId()), auth))) {
+            return creator;
+        }
+        throw new AccessDeniedException("Only the owning workspace can edit this creator or its deliverables.");
     }
 
     public ReelDeliverable requireDeliverableManagementAccess(UUID deliverableId, Authentication auth) {
         ReelDeliverable reel = requireDeliverableAccess(deliverableId, auth);
         if (reel.getCreatorId() != null) {
             requireCreatorManagementAccess(reel.getCreatorId(), auth);
+        } else if (reel.getAgencyId() != null && reel.getBrandId() == null) {
+            requireAgencyOwnerAccess(reel.getAgencyId(), auth);
+        } else if (reel.getBrandId() != null) {
+            requireBrandOwnerAccess(reel.getBrandId(), auth);
         }
         return reel;
     }
@@ -368,6 +561,10 @@ public class BrandService {
         List<Agency> agencies;
         List<Creator> creators;
         List<ReelDeliverable> reels;
+        Map<String, Map<String, Object>> sharedDeliverableMeta = new LinkedHashMap<>();
+        Map<String, Map<String, Object>> sharedCreatorMeta = new LinkedHashMap<>();
+        List<Map<String, Object>> sharedCampaignSummaries = new ArrayList<>();
+
         if (scopedAgency.isPresent()) {
             Agency ag = scopedAgency.get();
             agencies = List.of(ag);
@@ -382,15 +579,123 @@ public class BrandService {
                     .filter(r -> r.getCreatorId() != null && allowedCreatorIds.contains(r.getCreatorId()))
                     .toList();
         } else {
-            agencies = agencyRepository.findByBrandIdOrderByConnectedAtDesc(brandId);
-            creators = creatorRepository.findByBrandIdOrderByLinkedAtDesc(brandId);
-            reels = reelRepository.findByBrandIdOrderBySyncedAtDesc(brandId);
+            // Merge legacy brand-linked agencies AND accepted two-way BrandAgencyLinks
+            Map<UUID, Agency> agencyMap = new LinkedHashMap<>();
+            if (brandAgencyLinkRepository != null) {
+                List<BrandAgencyLink> acceptedLinks = brandAgencyLinkRepository
+                        .findByBrandIdAndStatusOrderByCreatedAtDesc(brandId, "ACCEPTED");
+                List<UUID> linkedAgencyIds = acceptedLinks.stream()
+                        .map(BrandAgencyLink::getAgencyId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList();
+                if (!linkedAgencyIds.isEmpty()) {
+                    for (Agency a : agencyRepository.findAllById(linkedAgencyIds)) {
+                        if (a.getId() != null && !"DRAFT".equalsIgnoreCase(a.getStatus())) {
+                            agencyMap.put(a.getId(), a);
+                        }
+                    }
+                }
+            }
+            for (Agency legacy : agencyRepository.findByBrandIdOrderByConnectedAtDesc(brandId)) {
+                if (legacy.getId() != null && !agencyMap.containsKey(legacy.getId())) {
+                    // Only include legacy agency if it has NOT been explicitly disconnected
+                    boolean explicitlyDisconnected = brandAgencyLinkRepository != null
+                            && !brandAgencyLinkRepository.findByBrandIdAndAgencyId(brandId, legacy.getId()).isEmpty()
+                            && brandAgencyLinkRepository.findFirstByBrandIdAndAgencyIdAndStatusOrderByCreatedAtDesc(
+                                    brandId, legacy.getId(), "ACCEPTED").isEmpty();
+                    if (!explicitlyDisconnected) {
+                        agencyMap.put(legacy.getId(), legacy);
+                    }
+                }
+            }
+            agencies = List.copyOf(agencyMap.values());
+
+            // Direct brand-owned creators & reels
+            Map<UUID, Creator> creatorMap = new LinkedHashMap<>();
+            for (Creator c : creatorRepository.findByBrandIdOrderByLinkedAtDesc(brandId)) {
+                if (c.getId() == null) continue;
+                // Exclude legacy agency-owned creators if their partnership was disconnected and no active share exists
+                if ("AGENCY".equalsIgnoreCase(c.getOwnerType()) && c.getAgencyId() != null) {
+                    if (!agencyMap.containsKey(c.getAgencyId())) {
+                        continue;
+                    }
+                }
+                creatorMap.put(c.getId(), c);
+            }
+            Map<UUID, ReelDeliverable> reelMap = new LinkedHashMap<>();
+            for (ReelDeliverable r : reelRepository.findByBrandIdOrderBySyncedAtDesc(brandId)) {
+                if (r.getId() == null) continue;
+                if (r.getCreatorId() != null && !creatorMap.containsKey(r.getCreatorId())) {
+                    continue;
+                }
+                reelMap.put(r.getId(), r);
+            }
+
+            // Merge live-linked incoming DeliverableShares from connected Agencies
+            Map<UUID, Campaign> brandCampaignsById = new HashMap<>();
+            if (campaignRepository != null) {
+                for (Campaign bc : campaignRepository.findByBrandIdOrderByCreatedAtDesc(brandId)) {
+                    if (bc.getId() != null) brandCampaignsById.put(bc.getId(), bc);
+                }
+            }
+            if (deliverableShareRepository != null) {
+                List<DeliverableShare> incoming = deliverableShareRepository
+                        .findByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDesc("BRAND", brandId, "ACTIVE");
+                for (DeliverableShare share : incoming) {
+                    if (share.getCreatorId() == null) continue;
+                    Optional<Creator> srcCreatorOpt = creatorRepository.findById(share.getCreatorId());
+                    if (srcCreatorOpt.isEmpty()) continue;
+                    Creator srcCreator = srcCreatorOpt.get();
+                    String sourceName = resolveWorkspaceDisplayName(share.getSourceOwnerType(), share.getSourceOwnerId());
+                    if (!creatorMap.containsKey(srcCreator.getId()) || "AGENCY".equalsIgnoreCase(srcCreator.getOwnerType())) {
+                        creatorMap.put(srcCreator.getId(), cloneCreatorForPartner(srcCreator, sourceName, share));
+                    }
+                    sharedCreatorMeta.put(srcCreator.getId().toString(), buildShareMeta(share, sourceName));
+
+                    if ("CREATOR".equalsIgnoreCase(share.getShareScope())) {
+                        for (ReelDeliverable srcReel : reelRepository.findByCreatorIdOrderBySyncedAtDesc(srcCreator.getId())) {
+                            if (srcReel.getId() == null) continue;
+                            Campaign taggedCamp = share.getTargetCampaignId() != null ? brandCampaignsById.get(share.getTargetCampaignId()) : null;
+                            reelMap.put(srcReel.getId(), cloneReelForPartner(srcReel, share, taggedCamp));
+                            sharedDeliverableMeta.put(srcReel.getId().toString(), buildShareMeta(share, sourceName));
+                        }
+                    } else if (share.getDeliverableId() != null) {
+                        reelRepository.findById(share.getDeliverableId()).ifPresent(srcReel -> {
+                            Campaign taggedCamp = share.getTargetCampaignId() != null ? brandCampaignsById.get(share.getTargetCampaignId()) : null;
+                            reelMap.put(srcReel.getId(), cloneReelForPartner(srcReel, share, taggedCamp));
+                            sharedDeliverableMeta.put(srcReel.getId().toString(), buildShareMeta(share, sourceName));
+                        });
+                    }
+                }
+            }
+
+            // Merge Agency-shared Campaigns (read-only live view for Brand)
+            if (campaignShareRepository != null && campaignRepository != null) {
+                List<CampaignShare> incomingCampShares = campaignShareRepository
+                        .findByPartnerTypeAndPartnerIdAndStatusOrderByCreatedAtDesc("BRAND", brandId, "ACTIVE");
+                for (CampaignShare cs : incomingCampShares) {
+                    campaignRepository.findById(cs.getCampaignId()).ifPresent(sharedCamp -> {
+                        if ("DRAFT".equalsIgnoreCase(sharedCamp.getStatus())) return;
+                        String ownerName = resolveWorkspaceDisplayName(cs.getOwnerType(), cs.getOwnerId());
+                        Map<String, Object> summary = buildSharedCampaignSummaryForPartner(sharedCamp, cs, ownerName);
+                        sharedCampaignSummaries.add(summary);
+                    });
+                }
+            }
+
+            creators = List.copyOf(creatorMap.values());
+            reels = List.copyOf(reelMap.values());
         }
 
         long totalReach = creators.stream().mapToLong(Creator::getReachCount).sum();
         double avgEngagement = creators.isEmpty() ? 0.0 :
                 creators.stream().mapToDouble(Creator::getEngagementRate).average().orElse(0.0);
         InstagramGraphService.HookRateRollup brandHook = InstagramGraphService.computeViewWeightedHookRate(reels);
+
+        List<Map<String, Object>> ownCampaigns = buildCampaignSummariesList(brandId, scopedAgency, creators, reels);
+        List<Map<String, Object>> combinedCampaigns = new ArrayList<>(ownCampaigns);
+        combinedCampaigns.addAll(sharedCampaignSummaries);
 
         Map<String, Object> brandStats = new LinkedHashMap<>();
         brandStats.put("totalReels", reels.size());
@@ -402,17 +707,295 @@ public class BrandService {
         brandStats.put("totalCreators", creators.size());
 
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("workspaceType", "BRAND");
         result.put("brand", brand);
         result.put("agencies", agencies);
         result.put("creators", creators);
         result.put("recentReels", reels.stream().limit(6).toList());
         result.put("deliverables", reels);
-        result.put("campaigns", buildCampaignSummariesList(brandId, scopedAgency, creators, reels));
+        result.put("campaigns", combinedCampaigns);
+        result.put("sharedDeliverableMeta", sharedDeliverableMeta);
+        result.put("sharedCreatorMeta", sharedCreatorMeta);
         result.put("hashtagAnalytics", InstagramGraphService.buildHashtagAnalytics(reels));
         result.put("creatorHashtags", InstagramGraphService.buildCreatorHashtagMap(reels));
         result.put("reelDeltas", buildBrandReelDeltasMap(brandId, reels));
         result.put("stats", brandStats);
         return result;
+    }
+
+    public String resolveWorkspaceDisplayName(String type, UUID id) {
+        if (id == null) return "Partner Workspace";
+        if ("AGENCY".equalsIgnoreCase(type)) {
+            return agencyRepository.findById(id).map(Agency::getName).orElse("Partner Agency");
+        }
+        return brandRepository.findById(id).map(Brand::getName).orElse("Partner Brand");
+    }
+
+    public Map<String, Object> buildShareMeta(DeliverableShare share, String sourceName) {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("shareId", share.getId());
+        meta.put("shareScope", share.getShareScope());
+        meta.put("sourceOwnerType", share.getSourceOwnerType());
+        meta.put("sourceOwnerId", share.getSourceOwnerId());
+        meta.put("sourceOwnerName", sourceName);
+        meta.put("includeSpend", share.isIncludeSpend());
+        meta.put("quotedCost", share.isIncludeSpend() ? share.getQuotedCost() : null);
+        meta.put("targetCampaignId", share.getTargetCampaignId());
+        meta.put("readOnly", true);
+        return meta;
+    }
+
+    public Creator cloneCreatorForPartner(Creator src, String sourceOwnerName, DeliverableShare share) {
+        Creator copy = new Creator();
+        copy.setId(src.getId());
+        copy.setBrandId(src.getBrandId());
+        copy.setOwnerType(src.getOwnerType());
+        copy.setOwnerId(src.getOwnerId());
+        copy.setAgencyId(src.getAgencyId());
+        copy.setAgencyName(sourceOwnerName != null && !sourceOwnerName.isBlank() ? sourceOwnerName : src.getAgencyName());
+        copy.setAgencyBadge(src.getAgencyBadge());
+        copy.setName(src.getName());
+        copy.setHandle(src.getHandle());
+        copy.setEmail(src.getEmail());
+        copy.setAvatarUrl(src.getAvatarUrl());
+        copy.setProfileUrl(src.getProfileUrl());
+        copy.setIgUserId(src.getIgUserId());
+        copy.setAccountType(src.getAccountType());
+        copy.setWebsite(src.getWebsite());
+        copy.setNiche(src.getNiche());
+        copy.setBio(src.getBio());
+        copy.setFollowersDisplay(src.getFollowersDisplay());
+        copy.setFollowersCount(src.getFollowersCount());
+        copy.setFollowsCount(src.getFollowsCount());
+        copy.setMediaCount(src.getMediaCount());
+        copy.setSourceType("AGENCY".equalsIgnoreCase(src.getOwnerType()) ? "AGENCY" : src.getSourceType());
+        copy.setCampaignName(src.getCampaignName());
+        copy.setReachCount(src.getReachCount());
+        copy.setAuditedReelsCount(src.getAuditedReelsCount());
+        copy.setEngagementRate(src.getEngagementRate());
+        copy.setIgConnected(src.isIgConnected());
+        copy.setVerified(src.isVerified());
+        copy.setCategory(src.getCategory());
+        copy.setManagementHandle(src.getManagementHandle());
+        copy.setCountry(src.getCountry());
+        copy.setGender(src.getGender());
+        copy.setAgeBracket(src.getAgeBracket());
+        copy.setCreatorTraits(src.getCreatorTraits());
+        copy.setPreviousBrandPartners(src.getPreviousBrandPartners());
+        copy.setPartnershipAdCount(src.getPartnershipAdCount());
+        copy.setAccountInteractions30d(src.getAccountInteractions30d());
+        copy.setTotalViews30d(src.getTotalViews30d());
+        copy.setInteractionRate90d(src.getInteractionRate90d());
+        copy.setHookRate90d(src.getHookRate90d());
+        copy.setPostedLast28Days(src.isPostedLast28Days());
+        copy.setTopCollaborator(src.isTopCollaborator());
+        copy.setPredictedAdPerformance(src.getPredictedAdPerformance());
+        copy.setInsightsSource(src.getInsightsSource());
+        copy.setCostMode(src.getCostMode());
+        if (share != null && share.isIncludeSpend()) {
+            copy.setCostQuoted(share.getQuotedCost() != null ? share.getQuotedCost() : src.getCostQuoted());
+        } else {
+            copy.setCostQuoted(null);
+        }
+        copy.setCurrency(src.getCurrency());
+        copy.setAudienceTopCountries(src.getAudienceTopCountries());
+        copy.setAudienceAgeGender(src.getAudienceAgeGender());
+        copy.setLastSyncedAt(src.getLastSyncedAt());
+        copy.setStatus(src.getStatus());
+        copy.setDemoData(src.isDemoData());
+        copy.setLinkedAt(src.getLinkedAt());
+        return copy;
+    }
+
+    public ReelDeliverable cloneReelForPartner(ReelDeliverable src, DeliverableShare share, Campaign taggedCampaign) {
+        ReelDeliverable copy = new ReelDeliverable();
+        copy.setId(src.getId());
+        copy.setBrandId(src.getBrandId());
+        copy.setAgencyId(src.getAgencyId());
+        copy.setOwnerType(src.getOwnerType());
+        copy.setOwnerId(src.getOwnerId());
+        copy.setCreatorId(src.getCreatorId());
+        copy.setCreatorHandle(src.getCreatorHandle());
+        copy.setTitle(src.getTitle());
+        copy.setReelUrl(src.getReelUrl());
+        copy.setIgMediaId(src.getIgMediaId());
+        copy.setShortcode(src.getShortcode());
+        copy.setMediaType(src.getMediaType());
+        copy.setCaption(src.getCaption());
+        copy.setThumbnailUrl(src.getThumbnailUrl());
+        copy.setDuration(src.getDuration());
+        if (share != null && share.isIncludeSpend()) {
+            copy.setCostQuoted(share.getQuotedCost() != null ? share.getQuotedCost() : src.getCostQuoted());
+        } else {
+            copy.setCostQuoted(null);
+        }
+        if (taggedCampaign != null) {
+            copy.setCampaignId(taggedCampaign.getId());
+            copy.setCampaignTag(taggedCampaign.getName());
+        } else if (share != null && share.getTargetCampaignId() != null) {
+            copy.setCampaignId(share.getTargetCampaignId());
+            copy.setCampaignTag(src.getCampaignTag());
+        } else {
+            copy.setCampaignId(null);
+            copy.setCampaignTag("");
+        }
+        copy.setDemoData(src.isDemoData());
+        copy.setViewsCount(src.getViewsCount());
+        copy.setReachCount(src.getReachCount());
+        copy.setLikesCount(src.getLikesCount());
+        copy.setCommentsCount(src.getCommentsCount());
+        copy.setSavesCount(src.getSavesCount());
+        copy.setSharesCount(src.getSharesCount());
+        copy.setAvgWatchTimeMs(src.getAvgWatchTimeMs());
+        copy.setTotalViewTimeMs(src.getTotalViewTimeMs());
+        copy.setHookRatePct(src.getHookRatePct());
+        copy.setSkipRatePct(src.getSkipRatePct());
+        copy.setHookRateSource(src.getHookRateSource());
+        copy.setEngagementRate(src.getEngagementRate());
+        copy.setStatus(src.getStatus());
+        copy.setMetricsSource(src.getMetricsSource());
+        copy.setPublishedAt(src.getPublishedAt());
+        copy.setSyncedAt(src.getSyncedAt());
+        return copy;
+    }
+
+    public Map<String, Object> buildSharedCampaignSummaryForPartner(
+            Campaign camp,
+            CampaignShare share,
+            String ownerName) {
+        List<ReelDeliverable> campReels = new ArrayList<>();
+        Set<UUID> creatorIds = new LinkedHashSet<>();
+
+        if ("AGENCY".equalsIgnoreCase(camp.getOwnerType()) && camp.getAgencyId() != null) {
+            for (ReelDeliverable r : reelRepository.findByAgencyIdOrderBySyncedAtDesc(camp.getAgencyId())) {
+                if (camp.getId().equals(r.getCampaignId())) {
+                    campReels.add(r);
+                    if (r.getCreatorId() != null) creatorIds.add(r.getCreatorId());
+                }
+            }
+            if (campaignCreatorRepository != null) {
+                for (CampaignCreator cc : campaignCreatorRepository.findByCampaignIdOrderByAssignedAtDesc(camp.getId())) {
+                    if (cc.getCreatorId() != null) creatorIds.add(cc.getCreatorId());
+                }
+            }
+        } else if ("BRAND".equalsIgnoreCase(camp.getOwnerType()) && share != null && "AGENCY".equalsIgnoreCase(share.getPartnerType())) {
+            // Strict isolation: when an Agency views a Brand-shared campaign, only show this Agency's own contributions!
+            UUID agId = share.getPartnerId();
+            if (deliverableShareRepository != null) {
+                for (DeliverableShare ds : deliverableShareRepository.findByTargetCampaignIdAndStatusOrderByCreatedAtDesc(camp.getId(), "ACTIVE")) {
+                    if (!"AGENCY".equalsIgnoreCase(ds.getSourceOwnerType()) || !agId.equals(ds.getSourceOwnerId())) continue;
+                    if (ds.getCreatorId() != null) creatorIds.add(ds.getCreatorId());
+                    if ("CREATOR".equalsIgnoreCase(ds.getShareScope())) {
+                        campReels.addAll(reelRepository.findByCreatorIdOrderBySyncedAtDesc(ds.getCreatorId()));
+                    } else if (ds.getDeliverableId() != null) {
+                        reelRepository.findById(ds.getDeliverableId()).ifPresent(campReels::add);
+                    }
+                }
+            }
+            if (campaignCreatorRepository != null) {
+                for (CampaignCreator cc : campaignCreatorRepository.findByCampaignIdOrderByAssignedAtDesc(camp.getId())) {
+                    if (agId.equals(cc.getContributingAgencyId()) && cc.getCreatorId() != null) {
+                        creatorIds.add(cc.getCreatorId());
+                    }
+                }
+            }
+        }
+
+        long views = campReels.stream().mapToLong(ReelDeliverable::getViewsCount).sum();
+        long interactions = campReels.stream().mapToLong(r -> r.getLikesCount() + r.getCommentsCount()).sum();
+        double engRate = (views > 0 && interactions > 0) ? Math.round((interactions * 100.0 / views) * 100.0) / 100.0 : 0.0;
+        InstagramGraphService.HookRateRollup campHook = InstagramGraphService.computeViewWeightedHookRate(campReels);
+
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", camp.getId());
+        row.put("brandId", camp.getBrandId());
+        row.put("agencyId", camp.getAgencyId());
+        row.put("ownerType", camp.getOwnerType());
+        row.put("ownerId", camp.getOwnerId());
+        row.put("externalClientName", camp.getExternalClientName());
+        row.put("name", camp.getName());
+        row.put("status", camp.getStatus());
+        row.put("budgetAmount", share != null && share.isIncludeSpend() ? camp.getBudgetAmount() : null);
+        row.put("targetViewsGoal", camp.getTargetViewsGoal());
+        row.put("startDate", camp.getStartDate());
+        row.put("endDate", camp.getEndDate());
+        row.put("briefNotes", camp.getBriefNotes());
+        row.put("requiredHashtags", camp.getRequiredHashtags());
+        row.put("requireDisclosure", camp.isRequireDisclosure());
+        row.put("complianceSummary", InstagramGraphService.buildCampaignCompliance(camp, campReels).summary());
+        row.put("demoData", camp.isDemoData());
+        row.put("createdAt", camp.getCreatedAt());
+        row.put("creatorsCount", creatorIds.size());
+        row.put("reelsCount", campReels.size());
+        row.put("viewsCount", views);
+        row.put("interactionsCount", interactions);
+        row.put("spendAmount", 0);
+        row.put("blendedCpv", null);
+        row.put("engagementRate", engRate);
+        row.put("avgHookRatePct", campHook.avgHookRatePct());
+        row.put("hookMeasuredReelsCount", campHook.measuredReelsCount());
+        row.put("sharedWithMe", true);
+        row.put("shareId", share != null ? share.getId() : null);
+        row.put("sharedByName", ownerName);
+        row.put("sharedByType", camp.getOwnerType());
+        row.put("canContribute", share != null && share.isCanContribute());
+        row.put("readOnly", true);
+        return row;
+    }
+
+    @Transactional
+    public Brand selfProvisionBrand(Map<String, String> payload, Authentication auth) {
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) {
+            throw new AccessDeniedException("Authentication required.");
+        }
+        String callerEmail = auth.getName().trim().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByEmailIgnoreCase(callerEmail)
+                .orElseThrow(() -> new IllegalArgumentException("User account not found."));
+        if (!"BRAND_MANAGER".equalsIgnoreCase(user.getRole())) {
+            throw new AccessDeniedException("Only Brand accounts can create a brand workspace.");
+        }
+        String name = strVal(payload != null ? payload.get("name") : null);
+        if (name.length() < 2 || name.length() > 120) {
+            throw new IllegalArgumentException("Brand organization name must be between 2 and 120 characters.");
+        }
+        if (!brandRepository.findAllByNameIgnoreCase(name).isEmpty()) {
+            throw new IllegalArgumentException("A brand named \"" + name + "\" already exists.");
+        }
+        Brand brand = new Brand();
+        brand.setName(name);
+        brand.setCode("BRD-" + (10000 + ThreadLocalRandom.current().nextInt(89999)));
+        String slugBase = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        brand.setSlug("@" + (slugBase.isEmpty() ? "brand" : slugBase));
+        brand.setDomain(slugBase + ".com");
+        brand.setRegion(strVal(payload.get("region")).isEmpty() ? "India" : strVal(payload.get("region")));
+        brand.setCurrency(strVal(payload.get("currency")).isEmpty() ? "INR" : strVal(payload.get("currency")).toUpperCase(Locale.ROOT));
+        brand.setLocale("en-IN");
+        brand.setManagerId(user.getId());
+        brand.setManagerName(user.getName());
+        brand.setManagerEmail(user.getEmail());
+        brand.setInstagramHandle(strVal(payload.get("instagramHandle")));
+        brand.setContactNumber(validateContactNumber(strVal(payload.get("contactNumber"))));
+        brand.setStatus("ACTIVE");
+        brand.setDescription(strVal(payload.get("description")).isEmpty()
+                ? "Standalone brand workspace on Converge."
+                : strVal(payload.get("description")));
+        Brand saved = brandRepository.save(brand);
+        if (!user.isVerified()) {
+            user.setVerified(true);
+            userRepository.save(user);
+        }
+        if (brandAgencyLinkRepository != null) {
+            for (BrandAgencyLink link : brandAgencyLinkRepository.findByInvitedEmailIgnoreCaseAndStatus(user.getEmail(), "PENDING")) {
+                if ("AGENCY".equalsIgnoreCase(link.getInitiatedByType()) && link.getBrandId() == null) {
+                    link.setBrandId(saved.getId());
+                    brandAgencyLinkRepository.save(link);
+                }
+            }
+        }
+        recordAudit(saved.getId(), "SYSTEM", "Brand Workspace Created", "Active",
+                "Self-serve brand workspace created for " + saved.getName() + ".",
+                user.getEmail(), "Brand Setup");
+        return saved;
     }
 
     @Transactional
@@ -994,14 +1577,17 @@ public class BrandService {
 
         String title = trimToMax(strVal(payload.get("title")), 160);
         if (title.isEmpty()) title = "Campaign Reel Deliverable";
-        Campaign resolvedCamp = resolveCampaignForDeliverable(
-                creator.getBrandId(),
-                strVal(payload.get("campaignId")),
-                strVal(payload.get("campaignTag")),
-                creator.getCampaignName(),
-                actor,
-                false
-        );
+        boolean isStandaloneAgency = "AGENCY".equalsIgnoreCase(creator.getOwnerType()) || (creator.getBrandId() == null && creator.getAgencyId() != null);
+        Campaign resolvedCamp = isStandaloneAgency
+                ? resolveCampaignForAgencyDeliverable(creator.getAgencyId(), strVal(payload.get("campaignId")), strVal(payload.get("campaignTag")), creator.getCampaignName())
+                : resolveCampaignForDeliverable(
+                        creator.getBrandId(),
+                        strVal(payload.get("campaignId")),
+                        strVal(payload.get("campaignTag")),
+                        creator.getCampaignName(),
+                        actor,
+                        false
+                );
         String campaignTag = resolvedCamp != null
                 ? resolvedCamp.getName()
                 : trimToMax(strVal(payload.get("campaignTag")), 80);
@@ -1011,6 +1597,9 @@ public class BrandService {
 
         ReelDeliverable reel = new ReelDeliverable();
         reel.setBrandId(creator.getBrandId());
+        reel.setAgencyId(creator.getAgencyId());
+        reel.setOwnerType(isStandaloneAgency ? "AGENCY" : "BRAND");
+        reel.setOwnerId(isStandaloneAgency ? creator.getAgencyId() : creator.getBrandId());
         reel.setCreatorId(creator.getId());
         reel.setCreatorHandle(creator.getHandle());
         reel.setTitle(title);
@@ -1036,7 +1625,7 @@ public class BrandService {
 
         ReelDeliverable saved = reelRepository.save(reel);
         if (resolvedCamp != null) {
-            ensureCampaignCreatorLinked(resolvedCamp.getId(), creator.getBrandId(), creator.getId(), creator.isDemoData(), 1, null);
+            ensureCampaignCreatorLinked(resolvedCamp.getId(), creator.getBrandId(), creator.getAgencyId(), creator.getId(), creator.isDemoData(), 1, null);
         }
         recordDeliverableSnapshotIfChanged(saved, false);
         rollUpCreatorMetrics(creator);
@@ -1048,9 +1637,100 @@ public class BrandService {
                 "VERIFIED".equals(saved.getStatus())
                         ? "\"" + title + "\" for " + creator.getHandle() + " (" + displayReach + " views, " + saved.getLikesCount() + " likes)."
                         : "Added \"" + title + "\" for " + creator.getHandle() + ".",
-                actor != null && !actor.isBlank() ? actor : "Brand Manager", "Reels");
+                actor != null && !actor.isBlank() ? actor : "Workspace Manager", "Reels");
 
         return saved;
+    }
+
+    public Campaign resolveCampaignForAgencyDeliverable(UUID agencyId, String rawCampaignId, String rawCampaignTag, String creatorCampaignName) {
+        if (campaignRepository == null || agencyId == null) return null;
+        if (rawCampaignId != null && !rawCampaignId.isBlank()) {
+            UUID cid;
+            try {
+                cid = UUID.fromString(rawCampaignId.trim());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Invalid campaign ID.");
+            }
+            Campaign c = campaignRepository.findById(cid)
+                    .orElseThrow(() -> new IllegalArgumentException("Campaign not found."));
+            if (agencyId.equals(c.getAgencyId())) {
+                return c;
+            }
+            throw new AccessDeniedException("Campaign does not belong to this agency workspace.");
+        }
+        String candidate = trimToMax(rawCampaignTag, 80);
+        if (candidate.isEmpty()) candidate = trimToMax(creatorCampaignName, 80);
+        if (candidate.isEmpty()) return null;
+        return campaignRepository.findByAgencyIdAndNameIgnoreCase(agencyId, candidate).orElse(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getCreatorInsightsForCaller(UUID creatorId, Authentication auth) {
+        Creator creator = requireCreatorAccess(creatorId, auth);
+        Map<String, Object> out = getCreatorInsights(creatorId, isAdmin(auth), auth != null ? auth.getName() : null);
+        if (isAdmin(auth)) return out;
+        boolean callerIsOwner = ("AGENCY".equalsIgnoreCase(creator.getOwnerType()) || (creator.getBrandId() == null && creator.getAgencyId() != null))
+                ? (creator.getAgencyId() != null && agencyRepository.findById(creator.getAgencyId()).map(a -> hasAgencyOwnerAccess(a, auth)).orElse(false))
+                : (creator.getBrandId() != null && hasBrandOwnerAccess(getBrand(creator.getBrandId()), auth));
+        if (!callerIsOwner) {
+            Optional<DeliverableShare> shareOpt = findActiveShareForCreator(creator, auth);
+            boolean includeSpend = shareOpt.map(DeliverableShare::isIncludeSpend).orElse(false);
+            Double quoted = shareOpt.map(DeliverableShare::getQuotedCost).orElse(null);
+            if (!includeSpend || quoted != null) {
+                if (out.get("creator") instanceof Creator c) {
+                    out.put("creator", cloneCreatorForPartner(c, c.getAgencyName(), shareOpt.orElse(null)));
+                }
+                if (out.get("deliverables") instanceof List<?> rawList) {
+                    List<ReelDeliverable> safeReels = new ArrayList<>();
+                    for (Object o : rawList) {
+                        if (o instanceof ReelDeliverable r) {
+                            safeReels.add(cloneReelForPartner(r, shareOpt.orElse(null), null));
+                        }
+                    }
+                    out.put("deliverables", safeReels);
+                }
+                if (!includeSpend && out.get("roiBenchmarks") instanceof Map<?, ?> rbRaw) {
+                    Map<String, Object> rb = new LinkedHashMap<>((Map<String, Object>) rbRaw);
+                    rb.put("costQuoted", null);
+                    rb.put("baseRate", null);
+                    rb.put("costPer1kFollowers", null);
+                    rb.put("costPerInteraction", null);
+                    rb.put("costPerView", null);
+                    out.put("roiBenchmarks", rb);
+                }
+            }
+            out.put("readOnlyPartnerView", true);
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getDeliverableInsightsForCaller(UUID deliverableId, Authentication auth) {
+        ReelDeliverable reel = requireDeliverableAccess(deliverableId, auth);
+        Map<String, Object> out = getDeliverableInsights(deliverableId);
+        if (isAdmin(auth)) return out;
+        boolean callerIsOwner = ("AGENCY".equalsIgnoreCase(reel.getOwnerType()) || (reel.getBrandId() == null && reel.getAgencyId() != null))
+                ? (reel.getAgencyId() != null && agencyRepository.findById(reel.getAgencyId()).map(a -> hasAgencyOwnerAccess(a, auth)).orElse(false))
+                : (reel.getBrandId() != null && hasBrandOwnerAccess(getBrand(reel.getBrandId()), auth));
+        if (!callerIsOwner) {
+            Optional<DeliverableShare> shareOpt = findActiveShareForDeliverable(reel, auth);
+            boolean includeSpend = shareOpt.map(DeliverableShare::isIncludeSpend).orElse(false);
+            if (out.get("deliverable") instanceof ReelDeliverable r) {
+                out.put("deliverable", cloneReelForPartner(r, shareOpt.orElse(null), null));
+            }
+            if (out.get("creator") instanceof Creator c) {
+                out.put("creator", cloneCreatorForPartner(c, c.getAgencyName(), shareOpt.orElse(null)));
+            }
+            if (!includeSpend && out.get("derived") instanceof Map<?, ?> dRaw) {
+                Map<String, Object> derived = new LinkedHashMap<>((Map<String, Object>) dRaw);
+                derived.put("costQuoted", null);
+                derived.put("costPerView", null);
+                derived.put("costPerInteraction", null);
+                out.put("derived", derived);
+            }
+            out.put("readOnlyPartnerView", true);
+        }
+        return out;
     }
 
     public Map<String, Object> getCreatorInsights(UUID creatorId) {
@@ -1307,13 +1987,15 @@ public class BrandService {
                     reel.setCampaignId(null);
                     reel.setCampaignTag("");
                 } else {
-                    Campaign resolvedCamp = resolveCampaignForDeliverable(
-                            reel.getBrandId(), reqCid, reqTag, "", actor, false);
+                    boolean isStandaloneAgency = "AGENCY".equalsIgnoreCase(reel.getOwnerType()) || (reel.getBrandId() == null && reel.getAgencyId() != null);
+                    Campaign resolvedCamp = isStandaloneAgency
+                            ? resolveCampaignForAgencyDeliverable(reel.getAgencyId(), reqCid, reqTag, "")
+                            : resolveCampaignForDeliverable(reel.getBrandId(), reqCid, reqTag, "", actor, false);
                     if (resolvedCamp != null) {
                         reel.setCampaignId(resolvedCamp.getId());
                         reel.setCampaignTag(resolvedCamp.getName());
                         if (reel.getCreatorId() != null) {
-                            ensureCampaignCreatorLinked(resolvedCamp.getId(), reel.getBrandId(), reel.getCreatorId(), reel.isDemoData(), 1, null);
+                            ensureCampaignCreatorLinked(resolvedCamp.getId(), reel.getBrandId(), reel.getAgencyId(), reel.getCreatorId(), reel.isDemoData(), 1, null);
                         }
                     } else {
                         reel.setCampaignId(null);
@@ -1364,6 +2046,9 @@ public class BrandService {
         Creator creator = creatorRepository.findById(creatorId)
                 .orElseThrow(() -> new IllegalArgumentException("Creator not found."));
         UUID agencyId = creator.getAgencyId();
+        if (deliverableShareRepository != null) {
+            deliverableShareRepository.deleteByCreatorId(creatorId);
+        }
         if (campaignCreatorRepository != null) {
             campaignCreatorRepository.deleteByCreatorId(creatorId);
         }
@@ -1391,6 +2076,9 @@ public class BrandService {
         ReelDeliverable reel = reelRepository.findById(deliverableId)
                 .orElseThrow(() -> new IllegalArgumentException("Deliverable not found."));
         UUID creatorId = reel.getCreatorId();
+        if (deliverableShareRepository != null) {
+            deliverableShareRepository.deleteByDeliverableId(deliverableId);
+        }
         if (reelSnapshotRepository != null) {
             reelSnapshotRepository.deleteByDeliverableId(deliverableId);
         }
@@ -1607,12 +2295,12 @@ public class BrandService {
         return "IMAGE".equals(upper) || "CAROUSEL_ALBUM".equals(upper) || "FEED".equals(upper);
     }
 
-    private Creator rollUpCreatorMetrics(Creator creator) {
+    public Creator rollUpCreatorMetrics(Creator creator) {
         List<ReelDeliverable> items = reelRepository.findByCreatorIdOrderBySyncedAtDesc(creator.getId());
         return rollUpCreatorMetrics(creator, items);
     }
 
-    private Creator rollUpCreatorMetrics(Creator creator, List<ReelDeliverable> items) {
+    public Creator rollUpCreatorMetrics(Creator creator, List<ReelDeliverable> items) {
         List<ReelDeliverable> safeItems = items != null ? items : List.of();
         long totalViews = safeItems.stream()
                 .mapToLong(ReelDeliverable::getViewsCount)
@@ -1839,6 +2527,13 @@ public class BrandService {
         AuditLog log = new AuditLog();
         log.setBrandId(brandId);
         log.setAgencyId(agencyId);
+        if (brandId == null && agencyId != null) {
+            log.setOwnerType("AGENCY");
+            log.setOwnerId(agencyId);
+        } else {
+            log.setOwnerType("BRAND");
+            log.setOwnerId(brandId);
+        }
         log.setCategory(category);
         log.setTitle(title);
         log.setStatusBadge(badge);
@@ -1847,7 +2542,7 @@ public class BrandService {
         log.setMetadataTag(tag);
         String prefix = category != null && category.length() >= 2 ? category.substring(0, 2) : "SY";
         log.setEventCode("EVT-" + (1000 + ThreadLocalRandom.current().nextInt(8999)) + "-" + prefix);
-        log.setSha256Hash(sha256(brandId + title + Instant.now()));
+        log.setSha256Hash(sha256((brandId != null ? brandId : agencyId) + title + Instant.now()));
         auditLogRepository.save(log);
     }
 
@@ -1906,7 +2601,7 @@ public class BrandService {
         );
     }
 
-    private void ensureBaselineSnapshotBeforeSync(ReelDeliverable preSyncReel) {
+    public void ensureBaselineSnapshotBeforeSync(ReelDeliverable preSyncReel) {
         if (reelSnapshotRepository == null || !hasSnapshotableData(preSyncReel)) {
             return;
         }
@@ -1919,7 +2614,7 @@ public class BrandService {
         );
     }
 
-    private void recordDeliverableSnapshotIfChanged(ReelDeliverable reel, boolean allowPeriodicCheckIn) {
+    public void recordDeliverableSnapshotIfChanged(ReelDeliverable reel, boolean allowPeriodicCheckIn) {
         if (reelSnapshotRepository == null || !hasSnapshotableData(reel)) {
             return;
         }
@@ -1947,6 +2642,7 @@ public class BrandService {
         ReelSnapshot snap = new ReelSnapshot();
         snap.setDeliverableId(reel.getId());
         snap.setBrandId(reel.getBrandId());
+        snap.setAgencyId(reel.getAgencyId());
         snap.setCreatorId(reel.getCreatorId());
         snap.setViewsCount(reel.getViewsCount());
         snap.setLikesCount(reel.getLikesCount());
@@ -1982,7 +2678,7 @@ public class BrandService {
             return out;
         }
         Map<UUID, List<ReelSnapshot>> byDeliverable = new HashMap<>();
-        if (reelSnapshotRepository != null) {
+        if (reelSnapshotRepository != null && brandId != null) {
             for (ReelSnapshot s : reelSnapshotRepository.findByBrandIdOrderByCapturedAtDesc(brandId)) {
                 List<ReelSnapshot> list = byDeliverable.computeIfAbsent(s.getDeliverableId(), k -> new ArrayList<>());
                 if (list.size() < 7) {
@@ -1993,6 +2689,34 @@ public class BrandService {
         for (ReelDeliverable r : scopedReels) {
             if (r.getId() == null) continue;
             List<ReelSnapshot> desc = byDeliverable.getOrDefault(r.getId(), List.of());
+            if (desc.isEmpty() && reelSnapshotRepository != null) {
+                desc = reelSnapshotRepository.findTop14ByDeliverableIdOrderByCapturedAtDesc(r.getId());
+            }
+            out.put(r.getId().toString(), buildSnapshotBundleForReel(r, desc));
+        }
+        return out;
+    }
+
+    public Map<String, Map<String, Object>> buildAgencyReelDeltasMap(UUID agencyId, List<ReelDeliverable> scopedReels) {
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        if (scopedReels == null || scopedReels.isEmpty()) {
+            return out;
+        }
+        Map<UUID, List<ReelSnapshot>> byDeliverable = new HashMap<>();
+        if (reelSnapshotRepository != null && agencyId != null) {
+            for (ReelSnapshot s : reelSnapshotRepository.findByAgencyIdOrderByCapturedAtDesc(agencyId)) {
+                List<ReelSnapshot> list = byDeliverable.computeIfAbsent(s.getDeliverableId(), k -> new ArrayList<>());
+                if (list.size() < 7) {
+                    list.add(s);
+                }
+            }
+        }
+        for (ReelDeliverable r : scopedReels) {
+            if (r.getId() == null) continue;
+            List<ReelSnapshot> desc = byDeliverable.getOrDefault(r.getId(), List.of());
+            if (desc.isEmpty() && reelSnapshotRepository != null) {
+                desc = reelSnapshotRepository.findTop14ByDeliverableIdOrderByCapturedAtDesc(r.getId());
+            }
             out.put(r.getId().toString(), buildSnapshotBundleForReel(r, desc));
         }
         return out;
@@ -2756,6 +3480,10 @@ public class BrandService {
             throw new IllegalArgumentException("This shared report link has expired.");
         }
 
+        if (report.getBrandId() == null && report.getAgencyId() != null) {
+            return buildStandaloneAgencyPublicReport(report);
+        }
+
         Brand brand = getBrand(report.getBrandId());
         if ("DRAFT".equalsIgnoreCase(brand.getStatus())) {
             throw new IllegalArgumentException("This workspace report is currently unavailable.");
@@ -2904,6 +3632,137 @@ public class BrandService {
         return out;
     }
 
+    private Map<String, Object> buildStandaloneAgencyPublicReport(SharedReport report) {
+        Agency agency = agencyRepository.findById(report.getAgencyId())
+                .orElseThrow(() -> new IllegalArgumentException("This agency report link is no longer active."));
+        if ("DRAFT".equalsIgnoreCase(agency.getStatus())) {
+            throw new IllegalArgumentException("This agency workspace report is currently unavailable.");
+        }
+
+        List<Creator> creators = creatorRepository.findByAgencyIdOrderByLinkedAtDesc(agency.getId());
+        Map<UUID, Creator> creatorMap = new LinkedHashMap<>();
+        for (Creator c : creators) {
+            if (c.getId() != null) creatorMap.put(c.getId(), c);
+        }
+        List<ReelDeliverable> allReels = reelRepository.findByAgencyIdOrderBySyncedAtDesc(agency.getId());
+
+        Campaign scopedCampaign = (report.getCampaignId() != null && campaignRepository != null)
+                ? campaignRepository.findById(report.getCampaignId()).orElse(null)
+                : null;
+        String campaignFilter = scopedCampaign != null ? scopedCampaign.getName() : report.getCampaignFilter();
+        boolean hasCampaignFilter = scopedCampaign != null
+                || (campaignFilter != null && !campaignFilter.isBlank() && !"ALL".equalsIgnoreCase(campaignFilter));
+
+        UUID targetCampId = scopedCampaign != null ? scopedCampaign.getId() : null;
+        List<ReelDeliverable> filteredReels = hasCampaignFilter
+                ? allReels.stream()
+                        .filter(r -> (targetCampId != null && targetCampId.equals(r.getCampaignId()))
+                                || effectiveCampaign(r, creatorMap.get(r.getCreatorId())).equalsIgnoreCase(campaignFilter))
+                        .toList()
+                : allReels;
+
+        Map<UUID, List<ReelDeliverable>> reelsByCreator = new HashMap<>();
+        for (ReelDeliverable r : filteredReels) {
+            reelsByCreator.computeIfAbsent(r.getCreatorId(), k -> new ArrayList<>()).add(r);
+        }
+        Set<UUID> assignedCreatorIds = new HashSet<>();
+        if (targetCampId != null && campaignCreatorRepository != null) {
+            for (CampaignCreator cc : campaignCreatorRepository.findByCampaignIdOrderByAssignedAtDesc(targetCampId)) {
+                if (cc.getCreatorId() != null) assignedCreatorIds.add(cc.getCreatorId());
+            }
+        }
+        List<Creator> filteredCreators = hasCampaignFilter
+                ? creators.stream()
+                        .filter(c -> assignedCreatorIds.contains(c.getId())
+                                || creatorMatchesCampaign(c, reelsByCreator.getOrDefault(c.getId(), List.of()), campaignFilter))
+                        .toList()
+                : creators;
+
+        boolean includeSpend = report.isIncludeSpend();
+        Long effectiveTargetGoal = scopedCampaign != null && scopedCampaign.getTargetViewsGoal() != null
+                ? scopedCampaign.getTargetViewsGoal()
+                : (!hasCampaignFilter ? agency.getTargetViewsGoal() : null);
+
+        Map<String, Object> safeBrand = new LinkedHashMap<>();
+        safeBrand.put("name", agency.getName());
+        safeBrand.put("brandName", agency.getName());
+        safeBrand.put("workspaceType", "AGENCY");
+        safeBrand.put("slug", agency.getSlug() != null ? agency.getSlug() : agency.getHandle());
+        safeBrand.put("currency", agency.getCurrency());
+        safeBrand.put("targetViewsGoal", effectiveTargetGoal);
+
+        List<Map<String, Object>> safeCreators = filteredCreators.stream().map(c -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.getId());
+            m.put("name", c.getName());
+            m.put("handle", c.getHandle());
+            m.put("avatarUrl", c.getAvatarUrl());
+            m.put("profileUrl", c.getProfileUrl());
+            m.put("category", c.getCategory());
+            m.put("niche", c.getNiche());
+            m.put("country", c.getCountry());
+            m.put("followersDisplay", c.getFollowersDisplay());
+            m.put("followersCount", c.getFollowersCount());
+            m.put("verified", c.isVerified());
+            m.put("campaignName", c.getCampaignName());
+            m.put("sourceType", "AGENCY");
+            m.put("agencyName", agency.getName());
+            m.put("costMode", c.getCostMode());
+            m.put("costQuoted", includeSpend ? c.getCostQuoted() : null);
+            m.put("currency", c.getCurrency());
+            m.put("auditedReelsCount", c.getAuditedReelsCount());
+            m.put("engagementRate", c.getEngagementRate());
+            m.put("interactionRate90d", c.getInteractionRate90d());
+            m.put("hookRate90d", c.getHookRate90d());
+            return m;
+        }).toList();
+
+        List<Map<String, Object>> safeReels = filteredReels.stream().map(r -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", r.getId());
+            m.put("creatorId", r.getCreatorId());
+            m.put("creatorHandle", r.getCreatorHandle());
+            m.put("title", r.getTitle());
+            m.put("campaignTag", effectiveCampaign(r, creatorMap.get(r.getCreatorId())));
+            m.put("reelUrl", r.getReelUrl());
+            m.put("mediaType", r.getMediaType());
+            m.put("thumbnailUrl", r.getThumbnailUrl());
+            m.put("viewsCount", r.getViewsCount());
+            m.put("reachCount", r.getReachCount());
+            m.put("likesCount", r.getLikesCount());
+            m.put("commentsCount", r.getCommentsCount());
+            m.put("savesCount", r.getSavesCount());
+            m.put("sharesCount", r.getSharesCount());
+            m.put("hookRatePct", r.getHookRatePct());
+            m.put("skipRatePct", r.getSkipRatePct());
+            m.put("hookRateSource", r.getHookRateSource());
+            m.put("engagementRate", r.getEngagementRate());
+            m.put("status", r.getStatus());
+            m.put("publishedAt", r.getPublishedAt());
+            m.put("syncedAt", r.getSyncedAt());
+            m.put("costQuoted", includeSpend ? r.getCostQuoted() : null);
+            return m;
+        }).toList();
+
+        InstagramGraphService.HookRateRollup reportHook = InstagramGraphService.computeViewWeightedHookRate(filteredReels);
+        Map<String, Object> reportMeta = new LinkedHashMap<>();
+        reportMeta.put("title", report.getTitle());
+        reportMeta.put("campaignFilter", campaignFilter);
+        reportMeta.put("includeSpend", includeSpend);
+        reportMeta.put("avgHookRatePct", reportHook.avgHookRatePct());
+        reportMeta.put("hookMeasuredReelsCount", reportHook.measuredReelsCount());
+        reportMeta.put("createdAt", report.getCreatedAt());
+        reportMeta.put("expiresAt", report.getExpiresAt() != null ? report.getExpiresAt().toString() : "");
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("report", reportMeta);
+        out.put("brand", safeBrand);
+        out.put("creators", safeCreators);
+        out.put("deliverables", safeReels);
+        out.put("reelDeltas", buildAgencyReelDeltasMap(agency.getId(), filteredReels));
+        return out;
+    }
+
     private SharedReportRepository requireSharedReportRepository() {
         if (sharedReportRepository == null) {
             throw new IllegalStateException("Shared reports feature is unavailable.");
@@ -2999,6 +3858,17 @@ public class BrandService {
             boolean demoData,
             int expectedReels,
             Double agreedCost) {
+        return ensureCampaignCreatorLinked(campaignId, brandId, null, creatorId, demoData, expectedReels, agreedCost);
+    }
+
+    public CampaignCreator ensureCampaignCreatorLinked(
+            UUID campaignId,
+            UUID brandId,
+            UUID agencyId,
+            UUID creatorId,
+            boolean demoData,
+            int expectedReels,
+            Double agreedCost) {
         if (campaignCreatorRepository == null || campaignId == null || creatorId == null) {
             return null;
         }
@@ -3009,6 +3879,7 @@ public class BrandService {
         CampaignCreator cc = new CampaignCreator();
         cc.setCampaignId(campaignId);
         cc.setBrandId(brandId);
+        cc.setAgencyId(agencyId);
         cc.setCreatorId(creatorId);
         cc.setDemoData(demoData);
         cc.setExpectedReels(Math.max(1, expectedReels));

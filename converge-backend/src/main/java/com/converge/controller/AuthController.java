@@ -41,27 +41,33 @@ public class AuthController {
         if (activationToken.isEmpty()) {
             activationToken = optString(body, "activationToken");
         }
+        String accountType = optString(body, "accountType");
+        String workspaceName = optString(body, "workspaceName");
         if (name.length() < 2 || email.isEmpty() || password.length() < 8) {
             return ResponseEntity.badRequest().body(Map.of("error", "Name (min 2 chars), valid email, and password (min 8 chars) are required."));
         }
-        return ResponseEntity.ok(authService.signup(name, email, password, activationToken));
+        return ResponseEntity.ok(authService.signup(name, email, password, activationToken, accountType, workspaceName));
     }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody(required = false) Map<String, String> body) {
         String email = optString(body, "email");
         String password = optRaw(body, "password");
+        String accountType = optString(body, "accountType");
         if (email.isEmpty() || password.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Email and password are required."));
         }
-        return ResponseEntity.ok(authService.login(email, password));
+        return ResponseEntity.ok(authService.login(email, password, accountType));
     }
 
     @PostMapping("/google")
     public ResponseEntity<?> google(@RequestBody(required = false) Map<String, String> body) {
         String idToken = body != null ? body.get("idToken") : null;
         String accessToken = body != null ? body.get("accessToken") : null;
-        return ResponseEntity.ok(authService.googleSignIn(idToken, accessToken));
+        String accountType = optString(body, "accountType");
+        String workspaceName = optString(body, "workspaceName");
+        String mode = optString(body, "mode");
+        return ResponseEntity.ok(authService.googleSignIn(idToken, accessToken, accountType, workspaceName, mode));
     }
 
     @PostMapping("/forgot-password")
@@ -92,12 +98,6 @@ public class AuthController {
         }
         User user = userRepository.findByEmailIgnoreCase(auth.getName())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        return ResponseEntity.ok(Map.of(
-                "id", user.getId().toString(),
-                "name", user.getName(),
-                "email", user.getEmail(),
-                "role", user.getRole(),
-                "verified", user.isVerified()
-        ));
+        return ResponseEntity.ok(authService.userSummary(user));
     }
 }

@@ -25,8 +25,10 @@ public class ReelSnapshot {
     @Column(nullable = false)
     private UUID deliverableId;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private UUID brandId;
+
+    private UUID agencyId;
 
     @Column(nullable = false)
     private UUID creatorId;
@@ -47,6 +49,8 @@ public class ReelSnapshot {
     public void setDeliverableId(UUID deliverableId) { this.deliverableId = deliverableId; }
     public UUID getBrandId() { return brandId; }
     public void setBrandId(UUID brandId) { this.brandId = brandId; }
+    public UUID getAgencyId() { return agencyId; }
+    public void setAgencyId(UUID agencyId) { this.agencyId = agencyId; }
     public UUID getCreatorId() { return creatorId; }
     public void setCreatorId(UUID creatorId) { this.creatorId = creatorId; }
     public long getViewsCount() { return viewsCount; }

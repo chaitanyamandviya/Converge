@@ -6,6 +6,7 @@ import { resolveCurrencySymbol } from '../utils/campaign-analytics';
 
 export interface CampaignFormPayload {
   name: string;
+  externalClientName?: string;
   status: 'ACTIVE' | 'PLANNING' | 'COMPLETED' | 'DRAFT';
   budgetAmount: number | null;
   targetViewsGoal: number | null;
@@ -58,10 +59,19 @@ export interface CampaignFormPayload {
                   <option value="ACTIVE">Active</option>
                   <option value="PLANNING">Planning</option>
                   <option value="COMPLETED">Completed</option>
-                  <option value="DRAFT">Draft (Hidden from Agencies)</option>
+                  <option value="DRAFT">Draft (Private)</option>
                 </select>
               </div>
             </div>
+
+            @if (workspaceType() === 'AGENCY') {
+              <div>
+                <label class="block font-medium text-cv-ink mb-1">Client / Brand Label <span class="text-cv-ink-subtle font-normal">(optional for standalone agency campaigns)</span></label>
+                <input [ngModel]="externalClientName()" (ngModelChange)="externalClientName.set($event)" name="externalClientName"
+                       placeholder="e.g. Unlinked External Client Name"
+                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#5738af] focus:outline-none"/>
+              </div>
+            }
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -135,6 +145,7 @@ export interface CampaignFormPayload {
 })
 export class CampaignFormModalComponent implements OnChanges {
   open = input<boolean>(false);
+  workspaceType = input<'BRAND' | 'AGENCY'>('BRAND');
   campaign = input<Campaign | CampaignSummary | null>(null);
   currency = input<string>('INR');
   busy = input<boolean>(false);
@@ -144,6 +155,7 @@ export class CampaignFormModalComponent implements OnChanges {
   save = output<CampaignFormPayload>();
 
   name = signal('');
+  externalClientName = signal('');
   status = signal<'ACTIVE' | 'PLANNING' | 'COMPLETED' | 'DRAFT'>('ACTIVE');
   budgetAmount = signal('');
   targetViewsGoal = signal('');
@@ -162,6 +174,7 @@ export class CampaignFormModalComponent implements OnChanges {
         const c = this.campaign();
         this.localError.set('');
         this.name.set(c?.name || '');
+        this.externalClientName.set(c?.externalClientName || '');
         this.status.set((c?.status as any) || 'ACTIVE');
         this.budgetAmount.set(c?.budgetAmount && c.budgetAmount > 0 ? String(c.budgetAmount) : '');
         this.targetViewsGoal.set(c?.targetViewsGoal && c.targetViewsGoal > 0 ? String(c.targetViewsGoal) : '');
@@ -194,6 +207,7 @@ export class CampaignFormModalComponent implements OnChanges {
 
     this.save.emit({
       name: trimmedName,
+      externalClientName: this.externalClientName().trim(),
       status: this.status(),
       budgetAmount: budgetVal,
       targetViewsGoal: goalVal,

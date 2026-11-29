@@ -15,8 +15,13 @@ public class CampaignCreator {
     @Column(nullable = false)
     private UUID campaignId;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private UUID brandId;
+
+    private UUID agencyId;
+    private UUID contributingAgencyId;
+    private Boolean includeSpend = true;
+    private Double quotedCost;
 
     @Column(nullable = false)
     private UUID creatorId;
@@ -39,6 +44,14 @@ public class CampaignCreator {
     public void setCampaignId(UUID campaignId) { this.campaignId = campaignId; }
     public UUID getBrandId() { return brandId; }
     public void setBrandId(UUID brandId) { this.brandId = brandId; }
+    public UUID getAgencyId() { return agencyId; }
+    public void setAgencyId(UUID agencyId) { this.agencyId = agencyId; }
+    public UUID getContributingAgencyId() { return contributingAgencyId; }
+    public void setContributingAgencyId(UUID contributingAgencyId) { this.contributingAgencyId = contributingAgencyId; }
+    public boolean isIncludeSpend() { return includeSpend == null || Boolean.TRUE.equals(includeSpend); }
+    public void setIncludeSpend(Boolean includeSpend) { this.includeSpend = includeSpend == null || Boolean.TRUE.equals(includeSpend); }
+    public Double getQuotedCost() { return quotedCost; }
+    public void setQuotedCost(Double quotedCost) { this.quotedCost = quotedCost; }
     public UUID getCreatorId() { return creatorId; }
     public void setCreatorId(UUID creatorId) { this.creatorId = creatorId; }
     public Double getAgreedCost() { return agreedCost; }

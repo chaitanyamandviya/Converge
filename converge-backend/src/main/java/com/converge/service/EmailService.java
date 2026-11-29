@@ -139,8 +139,15 @@ public class EmailService {
     }
 
     public String buildAuthUrl(String mode, String email, String token) {
+        return buildAuthUrl(mode, email, token, null);
+    }
+
+    public String buildAuthUrl(String mode, String email, String token, String accountType) {
         String safeMode = (mode != null && mode.equalsIgnoreCase("signup")) ? "signup" : "signin";
         StringBuilder sb = new StringBuilder(frontendUrl).append("/auth?mode=").append(safeMode);
+        if (accountType != null && !accountType.isBlank()) {
+            sb.append("&accountType=").append(URLEncoder.encode(accountType.trim().toUpperCase(Locale.ROOT), StandardCharsets.UTF_8));
+        }
         if (email != null && !email.isBlank()) {
             sb.append("&email=").append(URLEncoder.encode(email.trim(), StandardCharsets.UTF_8));
         }
@@ -256,6 +263,104 @@ public class EmailService {
         );
 
         return sendEmail(toEmail, toName, "Converge Account Access & Password Help", html);
+    }
+
+    public boolean sendAgencyWelcomeEmail(String toEmail, String toName, String agencyName, String activationToken) {
+        String signInUrl = buildAuthUrl("signin", toEmail, null, "AGENCY");
+        String onboardUrl = buildAuthUrl("signup", toEmail, activationToken, "AGENCY");
+        String safeName = HtmlUtils.htmlEscape(toName != null && !toName.isBlank() ? toName : "Agency Manager");
+        String safeAgency = HtmlUtils.htmlEscape(agencyName != null && !agencyName.isBlank() ? agencyName : "your agency");
+
+        String html = """
+            <!doctype html>
+            <html>
+            <body style="margin:0;padding:0;background:#f5f0e6;font-family:'DM Sans',Inter,Arial,sans-serif;color:#141414;">
+              <div style="padding:32px 16px;">
+                <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px;border:2px solid #141414;">
+                  <div style="margin-bottom:20px;">
+                    <img src="%s" alt="Converge" width="36" height="36" style="display:inline-block;border:0;outline:none;text-decoration:none;border-radius:8px;vertical-align:middle;" />
+                    <span style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:#141414;vertical-align:middle;margin-left:10px;text-transform:uppercase;">CONVERGE</span>
+                  </div>
+                  <h2 style="margin:0 0 10px;font-size:22px;line-height:1.2;color:#141414;">Your Agency Workspace Is Ready</h2>
+                  <p style="color:#52535c;font-size:15px;line-height:24px;margin:0 0 20px;">
+                    Hi %s, your standalone agency workspace for <strong>%s</strong> has been provisioned on Converge. Manage your creator roster, track live Instagram Reels, run standalone campaigns, and collaborate with partner brands anytime.
+                  </p>
+                  <div style="margin-top:22px;">
+                    <a href="%s" style="display:inline-block;padding:12px 24px;background:#f54e26;color:#111111;text-decoration:none;border-radius:4px;border:2px solid #111111;font-weight:700;font-size:14px;margin-right:8px;margin-bottom:8px;">
+                      Activate Agency Workspace &rarr;
+                    </a>
+                    <a href="%s" style="display:inline-block;padding:12px 20px;background:#efe9dc;color:#141414;text-decoration:none;border-radius:4px;border:1px solid #141414;font-weight:700;font-size:14px;margin-bottom:8px;">
+                      Sign In as Agency
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </body>
+            </html>
+            """.formatted(
+                HtmlUtils.htmlEscape(publicLogoUrl),
+                safeName,
+                safeAgency,
+                HtmlUtils.htmlEscape(onboardUrl),
+                HtmlUtils.htmlEscape(signInUrl)
+        );
+
+        return sendEmail(toEmail, toName, "Welcome to Converge — " + sanitizeHeaderText(agencyName), html);
+    }
+
+    public boolean sendPartnerInviteEmail(
+            String toEmail,
+            String recipientName,
+            String inviterName,
+            String inviterType,
+            String recipientType,
+            String inviteToken) {
+        String targetPersona = "AGENCY".equalsIgnoreCase(recipientType) ? "AGENCY" : "BRAND";
+        String signInUrl = buildAuthUrl("signin", toEmail, null, targetPersona);
+        String signupUrl = buildAuthUrl("signup", toEmail, inviteToken, targetPersona);
+        String safeRecipient = HtmlUtils.htmlEscape(recipientName != null && !recipientName.isBlank() ? recipientName : "there");
+        String safeInviter = HtmlUtils.htmlEscape(inviterName != null && !inviterName.isBlank() ? inviterName : "A Converge partner");
+        String roleLabel = "AGENCY".equalsIgnoreCase(inviterType) ? "agency" : "brand";
+        String targetLabel = "AGENCY".equalsIgnoreCase(targetPersona) ? "agency" : "brand";
+
+        String html = """
+            <!doctype html>
+            <html>
+            <body style="margin:0;padding:0;background:#f5f0e6;font-family:'DM Sans',Inter,Arial,sans-serif;color:#141414;">
+              <div style="padding:32px 16px;">
+                <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px;border:2px solid #141414;">
+                  <div style="margin-bottom:20px;">
+                    <img src="%s" alt="Converge" width="36" height="36" style="display:inline-block;border:0;outline:none;text-decoration:none;border-radius:8px;vertical-align:middle;" />
+                    <span style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:#141414;vertical-align:middle;margin-left:10px;text-transform:uppercase;">CONVERGE</span>
+                  </div>
+                  <h2 style="margin:0 0 10px;font-size:22px;line-height:1.2;color:#141414;">Collaboration Invitation on Converge</h2>
+                  <p style="color:#52535c;font-size:15px;line-height:24px;margin:0 0 20px;">
+                    Hi %s, <strong>%s</strong> (%s) invited your %s workspace to collaborate on campaigns and live creator deliverables on Converge.
+                  </p>
+                  <div style="margin-top:22px;">
+                    <a href="%s" style="display:inline-block;padding:12px 24px;background:#f54e26;color:#111111;text-decoration:none;border-radius:4px;border:2px solid #111111;font-weight:700;font-size:14px;margin-right:8px;margin-bottom:8px;">
+                      Sign In &amp; Accept Invite &rarr;
+                    </a>
+                    <a href="%s" style="display:inline-block;padding:12px 20px;background:#efe9dc;color:#141414;text-decoration:none;border-radius:4px;border:1px solid #141414;font-weight:700;font-size:14px;margin-bottom:8px;">
+                      Create %s Account
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </body>
+            </html>
+            """.formatted(
+                HtmlUtils.htmlEscape(publicLogoUrl),
+                safeRecipient,
+                safeInviter,
+                roleLabel,
+                targetLabel,
+                HtmlUtils.htmlEscape(signInUrl),
+                HtmlUtils.htmlEscape(signupUrl),
+                "AGENCY".equalsIgnoreCase(targetPersona) ? "Agency" : "Brand"
+        );
+
+        return sendEmail(toEmail, recipientName, sanitizeHeaderText(inviterName) + " invited you to collaborate on Converge", html);
     }
 
     private boolean sendEmail(String toEmail, String toName, String subject, String htmlContent) {

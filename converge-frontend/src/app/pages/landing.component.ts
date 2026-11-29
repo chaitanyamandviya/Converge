@@ -1,10 +1,17 @@
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { SeoService } from '../services/seo.service';
 import { AppHeaderComponent } from '../components/app-header.component';
 import { ThemeToggleComponent } from '../components/theme-toggle.component';
+
+interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
 
 interface WorkflowItem {
   id: string;
@@ -52,6 +59,10 @@ interface SampleCreatorReel {
           <button (click)="scrollTo('workflows')"
                   class="hidden sm:inline-block text-sm text-cv-ink-muted hover:text-cv-ink transition-colors cursor-pointer">
             Workflows
+          </button>
+          <button (click)="scrollTo('faq')"
+                  class="hidden md:inline-block text-sm text-cv-ink-muted hover:text-cv-ink transition-colors cursor-pointer">
+            FAQ
           </button>
           <app-theme-toggle />
           @if (auth.isAuthenticated()) {
@@ -132,7 +143,7 @@ interface SampleCreatorReel {
               </h1>
 
               <p class="mt-5 text-sm sm:text-base text-cv-ink-muted leading-relaxed max-w-lg">
-                Track views, likes, comments, and campaign ROI straight from any public Instagram Reel—no creator passwords, no cropped phone captures, and no Friday DM chasing.
+                Track live views, likes, comments, and campaign ROI straight from any public Instagram Reel. Brands and agencies can run standalone workspaces solo—or collaborate on campaigns and shared creator deliverables without creator passwords or Friday DM chasing.
               </p>
 
               <div class="mt-7 flex flex-wrap items-center gap-4">
@@ -685,6 +696,90 @@ interface SampleCreatorReel {
           </div>
         </section>
 
+        <!-- ================= BAND 5.5: FREQUENTLY ASKED QUESTIONS (FAQ + FAQPage SCHEMA) ================= -->
+        <section id="faq" class="py-16 sm:py-20 border-t border-cv-border-soft">
+          <div class="max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-10">
+            <div class="flex flex-col items-start mb-10">
+              <span class="px-2.5 py-1 rounded-[4px] bg-[#5738af] text-[#fff6e8] text-xs font-semibold uppercase tracking-wide mb-3">
+                Straight Answers
+              </span>
+              <h2 class="font-headline uppercase font-bold text-4xl sm:text-5xl tracking-[0.01em] text-cv-ink leading-none">
+                FREQUENTLY ASKED <span class="text-[#f54e26]">QUESTIONS</span>
+              </h2>
+              <p class="mt-3 text-sm sm:text-base text-cv-ink-muted max-w-2xl leading-relaxed">
+                How public Instagram Reel tracking, standalone Brand and Agency workspaces, and deliverable privacy work in practice.
+              </p>
+            </div>
+
+            <div class="space-y-3">
+              @for (item of faqItems; track item.id; let i = $index) {
+                <details [attr.open]="i === 0 ? '' : null"
+                         class="group rounded-[6px] bg-cv-card border border-cv-border open:border-cv-border-strong open:shadow-[4px_4px_0px_#f54e26] transition-all">
+                  <summary class="list-none cursor-pointer px-5 sm:px-6 py-4 flex items-center justify-between gap-4 select-none">
+                    <span class="font-headline uppercase font-bold text-xl sm:text-2xl tracking-[0.015em] text-cv-ink group-hover:text-[#f54e26] transition-colors">
+                      {{ item.question }}
+                    </span>
+                    <span aria-hidden="true"
+                          class="w-7 h-7 rounded-[4px] bg-cv-well border border-cv-border flex items-center justify-center text-cv-ink font-headline font-bold text-lg shrink-0 transition-transform duration-200 group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <div class="px-5 sm:px-6 pb-5 pt-1 text-sm sm:text-[15px] text-cv-ink-muted leading-relaxed border-t border-cv-border-soft">
+                    {{ item.answer }}
+                  </div>
+                </details>
+              }
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= BAND 5.75: ABOUT & FOUNDER BIO (E-E-A-T TRUST SIGNAL) ================= -->
+        <section id="about" class="py-12 sm:py-16 border-t border-cv-border-soft">
+          <div class="max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-10">
+            <article class="rounded-[6px] bg-cv-card border border-cv-border-strong shadow-[6px_6px_0px_#5738af] p-6 sm:p-8">
+              <div class="flex flex-col sm:flex-row items-start gap-5">
+                <picture class="shrink-0">
+                  <source srcset="/converge-logo.webp" type="image/webp" />
+                  <img src="/converge-logo.png"
+                       alt="Converge product mark — built by Chaitanya Mandviya"
+                       width="60"
+                       height="60"
+                       loading="lazy"
+                       class="w-15 h-15 rounded-[6px] bg-[#111111] border border-cv-border p-1.5 object-contain"/>
+                </picture>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2 mb-2">
+                    <span class="px-2 py-0.5 rounded-[3px] bg-[#007656] text-[#fff6e8] text-[11px] font-bold uppercase tracking-wide">
+                      Built by Humans
+                    </span>
+                    <span class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-[11px] font-medium text-cv-ink-muted">
+                      Instagram &amp; Meta Analytics Engineering
+                    </span>
+                  </div>
+                  <h2 class="font-headline uppercase font-bold text-2xl sm:text-3xl tracking-[0.015em] text-cv-ink leading-tight">
+                    CHAITANYA MANDVIYA — <span class="text-[#f54e26]">FOUNDER &amp; PRODUCT ENGINEER</span>
+                  </h2>
+                  <p class="mt-3 text-sm sm:text-[15px] text-cv-ink-muted leading-relaxed">
+                    Converge started after watching brand teams and talent agencies lose Friday afternoons chasing cropped phone screenshots over Instagram DMs and re-typing Reel numbers into spreadsheets by hand. Built and maintained by Chaitanya Mandviya, Converge focuses on verifiable public Reel telemetry, optional read-only Meta OAuth Insights, and calm Brand–Agency collaboration without bloated enterprise contracts or creator password requests.
+                  </p>
+                  <div class="mt-4 pt-4 border-t border-cv-border-soft flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-cv-ink-muted">
+                    <span class="inline-flex items-center gap-1.5 font-medium text-cv-ink">
+                      <span class="w-1.5 h-1.5 rounded-full bg-[#007656]"></span>
+                      Zero creator passwords stored
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 font-medium text-cv-ink">
+                      <span class="w-1.5 h-1.5 rounded-full bg-[#f54e26]"></span>
+                      Independent Brand &amp; Agency workspaces
+                    </span>
+                    <a routerLink="/privacy" class="underline hover:text-[#f54e26] transition-colors">Read our Privacy Policy</a>
+                    <a routerLink="/terms" class="underline hover:text-[#f54e26] transition-colors">Terms of Service</a>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
         <!-- ================= BAND 6: COMPACT FINAL CTA ================= -->
         <section class="py-14 sm:py-20 px-4 sm:px-6 lg:px-10 text-center">
           <div class="max-w-[960px] mx-auto">
@@ -725,11 +820,13 @@ interface SampleCreatorReel {
 
             <div class="grid grid-cols-2 gap-x-12 gap-y-2.5 text-sm font-medium text-[#111111]">
               <button (click)="scrollTo('story')" class="text-left hover:underline cursor-pointer">Calculator</button>
-              <a routerLink="/legal" [queryParams]="{tab: 'privacy'}" class="hover:underline">Privacy Policy</a>
+              <a routerLink="/privacy" class="hover:underline">Privacy Policy</a>
               <button (click)="scrollTo('how-it-works')" class="text-left hover:underline cursor-pointer">How it works</button>
-              <a routerLink="/legal" [queryParams]="{tab: 'terms'}" class="hover:underline">Terms of Service</a>
-              <button (click)="scrollTo('workflows')" class="text-left hover:underline cursor-pointer">Workflows</button>
+              <a routerLink="/terms" class="hover:underline">Terms of Service</a>
+              <button (click)="scrollTo('faq')" class="text-left hover:underline cursor-pointer">FAQ</button>
               <a routerLink="/auth" class="hover:underline">Sign In</a>
+              <button (click)="scrollTo('about')" class="text-left hover:underline cursor-pointer">About</button>
+              <a routerLink="/auth" [queryParams]="{mode: 'signup'}" class="hover:underline">Create Workspace</a>
             </div>
 
             <div class="flex flex-col md:items-end gap-3">
@@ -777,9 +874,116 @@ interface SampleCreatorReel {
     </div>
   `
 })
-export class LandingComponent {
+export class LandingComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
+  private readonly seo = inject(SeoService);
   elevatedHeader = signal(false);
+
+  readonly faqItems: FaqItem[] = [
+    {
+      id: 'no-passwords',
+      question: 'Do creators need to share their Instagram password or install an app?',
+      answer: 'No. Converge tracks public Instagram Reels directly from their public URL—views, likes, comments, captions, and publish dates refresh without asking creators for logins. If a creator wants to share private Insights like saves, shares, reach, or watch time, they can optionally authorize read-only access through official Meta OAuth.'
+    },
+    {
+      id: 'standalone-workspaces',
+      question: 'Can a brand or agency use Converge solo without inviting the other?',
+      answer: 'Yes. Brands and agencies can each sign up and operate completely independently. A brand can run its own direct creator roster and campaigns, an agency can manage its own talent roster and deliverables solo, and either side can optionally link workspaces whenever they want to share campaigns or live creator deliverables.'
+    },
+    {
+      id: 'cost-privacy',
+      question: 'Does sharing deliverables with a brand expose internal agency creator fees?',
+      answer: 'No. When an agency shares specific creator deliverables or collaborates on a campaign with a brand, Converge enforces strict cost privacy by default. Partner brands see live views, likes, comments, hashtag compliance, and sync deltas while internal talent fees stay private unless explicitly shared.'
+    },
+    {
+      id: 'fresh-metrics',
+      question: 'How fresh are the Reel view and engagement numbers?',
+      answer: 'Metrics sync directly from Instagram whenever you click Refresh or open a workspace after the cooldown window. Converge also stores historical sync snapshots so you can track view momentum across checks instead of relying on static day-one screenshots.'
+    },
+    {
+      id: 'hashtag-compliance',
+      question: 'Does Converge automatically check required campaign hashtags and brand mentions?',
+      answer: 'Yes. Every campaign can define required hashtags and brand @mentions. Converge audits tracked Reel captions automatically and flags deliverables as Compliant, Missing Tags, or Pending Caption Sync.'
+    },
+    {
+      id: 'exports-reports',
+      question: 'Can we export campaign recaps for clients or leadership?',
+      answer: 'Yes. Download a clean CSV spreadsheet in one click, print an executive white-paper PDF summary, or share a live unlisted campaign report link with optional spend visibility that stays hidden from search engines.'
+    }
+  ];
+
+  ngOnInit(): void {
+    const siteUrl = this.seo.getSiteUrl();
+    const description = 'Track live Instagram Reel views, likes, comments, and campaign ROI from public Reel URLs—no creator passwords or DM screenshots. For Brands & Agencies.';
+
+    this.seo.update({
+      title: 'Converge — Live Instagram Reel Analytics for Brands & Agencies',
+      description,
+      path: '/'
+    });
+
+    this.seo.setJsonLd('app', {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Organization',
+          '@id': `${siteUrl}/#organization`,
+          name: 'Converge',
+          url: `${siteUrl}/`,
+          logo: `${siteUrl}/converge-logo.png`,
+          founder: {
+            '@type': 'Person',
+            '@id': `${siteUrl}/#founder`,
+            name: 'Chaitanya Mandviya',
+            jobTitle: 'Founder & Product Engineer',
+            worksFor: { '@id': `${siteUrl}/#organization` }
+          }
+        },
+        {
+          '@type': 'WebSite',
+          '@id': `${siteUrl}/#website`,
+          name: 'Converge',
+          url: `${siteUrl}/`,
+          publisher: { '@id': `${siteUrl}/#organization` }
+        },
+        {
+          '@type': 'SoftwareApplication',
+          '@id': `${siteUrl}/#software`,
+          name: 'Converge',
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'Web',
+          url: `${siteUrl}/`,
+          description,
+          image: `${siteUrl}/og-converge.png`,
+          author: { '@id': `${siteUrl}/#founder` },
+          publisher: { '@id': `${siteUrl}/#organization` },
+          offers: {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'USD'
+          }
+        }
+      ]
+    });
+
+    this.seo.setJsonLd('faq', {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: this.faqItems.map(item => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer
+        }
+      }))
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.seo.clearJsonLd('app');
+    this.seo.clearJsonLd('faq');
+  }
 
   // Interactive Hero State
   selectedSampleId = signal<string>('sarah');
@@ -987,7 +1191,9 @@ export class LandingComponent {
 
   @HostListener('window:scroll')
   onWindowScroll() {
-    this.elevatedHeader.set(window.scrollY > 12);
+    if (typeof window !== 'undefined') {
+      this.elevatedHeader.set(window.scrollY > 12);
+    }
   }
 
   selectSample(id: string) {
@@ -1005,7 +1211,9 @@ export class LandingComponent {
 
   jumpToDemo(view: 'card' | 'csv') {
     this.demoView.set(view);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   simulateRefresh() {
@@ -1034,6 +1242,7 @@ export class LandingComponent {
   }
 
   downloadSampleCsv() {
+    if (typeof document === 'undefined' || typeof URL === 'undefined') return;
     const rows = ['Creator,Campaign,Reel,Views,Likes,Comments,EngagementRate'];
     for (const r of this.sampleReels()) {
       rows.push(`${r.handle},"${r.campaign}","${r.reelTitle}",${r.views},${r.likes},${r.comments},${r.engagementRate}%`);
@@ -1064,6 +1273,8 @@ export class LandingComponent {
   }
 
   scrollTo(sectionId: string) {
-    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (typeof document !== 'undefined') {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 }

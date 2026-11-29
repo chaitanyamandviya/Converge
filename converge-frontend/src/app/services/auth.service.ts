@@ -2,11 +2,14 @@ import { Injectable, OnDestroy, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, from, map, of, switchMap, tap, throwError } from 'rxjs';
 
+export type AccountPersona = 'BRAND' | 'AGENCY';
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: 'SYSTEM_ADMIN' | 'BRAND_MANAGER' | 'AGENCY_MANAGER' | 'CREATOR';
+  accountType?: 'ADMIN' | 'BRAND' | 'AGENCY';
   verified: boolean;
 }
 
@@ -335,10 +338,23 @@ export class AuthService implements OnDestroy {
     );
   }
 
-  signup(name: string, email: string, password: string, token?: string): Observable<AuthResponse> {
+  signup(
+    name: string,
+    email: string,
+    password: string,
+    token?: string,
+    accountType?: AccountPersona,
+    workspaceName?: string
+  ): Observable<AuthResponse> {
     const payload: Record<string, string> = { name, email, password };
     if (token && token.trim()) {
       payload['token'] = token.trim();
+    }
+    if (accountType) {
+      payload['accountType'] = accountType;
+    }
+    if (workspaceName && workspaceName.trim()) {
+      payload['workspaceName'] = workspaceName.trim();
     }
     return this.ensureSessionSlotAvailable(email).pipe(
       switchMap(() => this.http.post<AuthResponse>(`${this.apiBase}/signup`, payload)),
@@ -346,9 +362,13 @@ export class AuthService implements OnDestroy {
     );
   }
 
-  login(email: string, password: string): Observable<AuthResponse> {
+  login(email: string, password: string, accountType?: AccountPersona): Observable<AuthResponse> {
+    const payload: Record<string, string> = { email, password };
+    if (accountType) {
+      payload['accountType'] = accountType;
+    }
     return this.ensureSessionSlotAvailable(email).pipe(
-      switchMap(() => this.http.post<AuthResponse>(`${this.apiBase}/login`, { email, password })),
+      switchMap(() => this.http.post<AuthResponse>(`${this.apiBase}/login`, payload)),
       switchMap(res => this.acceptAuthResponse(res))
     );
   }
@@ -357,7 +377,13 @@ export class AuthService implements OnDestroy {
     return this.http.get<{ googleClientId: string }>(`${this.apiBase}/config`);
   }
 
-  googleLogin(payload: { idToken?: string; accessToken?: string }): Observable<AuthResponse> {
+  googleLogin(payload: {
+    idToken?: string;
+    accessToken?: string;
+    accountType?: AccountPersona;
+    workspaceName?: string;
+    mode?: 'signin' | 'signup';
+  }): Observable<AuthResponse> {
     if (this.isAuthenticated()) {
       return throwError(() => ({
         error: { error: `You are already signed in as ${this.currentUser()?.email} in this tab. Sign out first to switch accounts.` }
@@ -366,6 +392,16 @@ export class AuthService implements OnDestroy {
     return this.http.post<AuthResponse>(`${this.apiBase}/google`, payload).pipe(
       switchMap(res => this.acceptAuthResponse(res))
     );
+  }
+
+  isAgencyUser(): boolean {
+    const u = this.currentUser();
+    return u?.role === 'AGENCY_MANAGER' || u?.accountType === 'AGENCY';
+  }
+
+  isBrandUser(): boolean {
+    const u = this.currentUser();
+    return u?.role === 'BRAND_MANAGER' || u?.accountType === 'BRAND';
   }
 
   private acceptAuthResponse(res: AuthResponse): Observable<AuthResponse> {

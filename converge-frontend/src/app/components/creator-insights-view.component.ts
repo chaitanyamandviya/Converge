@@ -25,7 +25,7 @@ import { safeExternalUrl } from '../utils/url-safety';
 
             <div class="flex items-center gap-3 min-w-0">
               @if (ic.avatarUrl) {
-                <img [src]="ic.avatarUrl" [alt]="ic.name" (error)="ic.avatarUrl = null" class="w-12 h-12 rounded-[4px] object-cover border border-cv-border shrink-0"/>
+                <img [src]="ic.avatarUrl" [alt]="ic.name + ' profile avatar'" width="48" height="48" loading="lazy" (error)="ic.avatarUrl = null" class="w-12 h-12 rounded-[4px] object-cover border border-cv-border shrink-0"/>
               } @else {
                 <div class="w-12 h-12 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold text-lg flex items-center justify-center shrink-0">
                   {{ ic.name.substring(0, 2).toUpperCase() }}
@@ -582,7 +582,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                          [ngClass]="alreadyTracked ? 'bg-[#007656]/15 border-[#007656]/50' : 'bg-cv-card border-cv-border-soft hover:border-cv-border-bright'">
                       <div class="flex items-center gap-2.5 min-w-0">
                         @if (m.thumbnailUrl) {
-                          <img [src]="m.thumbnailUrl" alt="Post preview" (error)="m.thumbnailUrl = ''" class="w-11 h-11 rounded-[4px] object-cover border border-cv-border-soft shrink-0"/>
+                          <img [src]="m.thumbnailUrl" [alt]="(isReelMedia(m) ? 'Instagram Reel' : 'Instagram Post') + ' preview thumbnail'" width="44" height="44" loading="lazy" (error)="m.thumbnailUrl = ''" class="w-11 h-11 rounded-[4px] object-cover border border-cv-border-soft shrink-0"/>
                         } @else {
                           <div class="w-11 h-11 rounded-[4px] bg-cv-control text-cv-ink-muted text-[10px] font-bold flex items-center justify-center shrink-0">
                             {{ isReelMedia(m) ? 'REEL' : (isFeedVideoMedia(m) ? 'VIDEO' : 'POST') }}
@@ -652,7 +652,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                   <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div (click)="openReel.emit(r)" class="flex items-center gap-3.5 min-w-0 cursor-pointer flex-1">
                       @if (r.thumbnailUrl) {
-                        <img [src]="r.thumbnailUrl" alt="Reel cover" (error)="r.thumbnailUrl = ''" class="w-12 h-12 rounded-[4px] object-cover border border-cv-border shrink-0"/>
+                        <img [src]="r.thumbnailUrl" [alt]="displayReelTitle(r) + ' Reel cover thumbnail'" width="48" height="48" loading="lazy" (error)="r.thumbnailUrl = ''" class="w-12 h-12 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                       } @else {
                         <div class="w-12 h-12 rounded-[4px] bg-cv-control text-[#f54e26] font-headline text-xs font-bold flex items-center justify-center shrink-0">REEL</div>
                       }

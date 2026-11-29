@@ -9,8 +9,12 @@ import java.util.UUID;
 
 public interface ReelDeliverableRepository extends JpaRepository<ReelDeliverable, UUID> {
     List<ReelDeliverable> findByBrandIdOrderBySyncedAtDesc(UUID brandId);
+    List<ReelDeliverable> findByAgencyIdOrderBySyncedAtDesc(UUID agencyId);
+    List<ReelDeliverable> findByOwnerTypeAndOwnerIdOrderBySyncedAtDesc(String ownerType, UUID ownerId);
     List<ReelDeliverable> findByCreatorIdOrderBySyncedAtDesc(UUID creatorId);
     Optional<ReelDeliverable> findByCreatorIdAndReelUrlIgnoreCase(UUID creatorId, String reelUrl);
     long countByBrandId(UUID brandId);
+    long countByAgencyId(UUID agencyId);
     void deleteByBrandId(UUID brandId);
+    void deleteByAgencyId(UUID agencyId);
 }

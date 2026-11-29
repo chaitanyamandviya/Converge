@@ -13,8 +13,15 @@ public class Campaign {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private UUID brandId;
+
+    private UUID agencyId;
+    private String ownerType = "BRAND"; // BRAND, AGENCY
+    private UUID ownerId;
+
+    @Column(length = 120)
+    private String externalClientName;
 
     @Column(nullable = false, length = 120)
     private String name;
@@ -50,6 +57,21 @@ public class Campaign {
     public void setId(UUID id) { this.id = id; }
     public UUID getBrandId() { return brandId; }
     public void setBrandId(UUID brandId) { this.brandId = brandId; }
+    public UUID getAgencyId() { return agencyId; }
+    public void setAgencyId(UUID agencyId) { this.agencyId = agencyId; }
+    public String getOwnerType() {
+        if (ownerType != null && !ownerType.isBlank()) return ownerType;
+        if (agencyId != null && brandId == null) return "AGENCY";
+        return "BRAND";
+    }
+    public void setOwnerType(String ownerType) { this.ownerType = ownerType; }
+    public UUID getOwnerId() {
+        if (ownerId != null) return ownerId;
+        return "AGENCY".equalsIgnoreCase(getOwnerType()) ? agencyId : brandId;
+    }
+    public void setOwnerId(UUID ownerId) { this.ownerId = ownerId; }
+    public String getExternalClientName() { return externalClientName != null ? externalClientName : ""; }
+    public void setExternalClientName(String externalClientName) { this.externalClientName = externalClientName != null ? externalClientName.trim() : null; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public String getStatus() { return status != null && !status.isBlank() ? status : "ACTIVE"; }

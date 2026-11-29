@@ -53,6 +53,21 @@ export interface AssignCreatorPayload {
                       [ngClass]="statusClass(camp.status)">
                   {{ camp.status }}
                 </span>
+                @if (b.sharedWithMe) {
+                  <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wide bg-[#5738af] text-[#fff6e8] shrink-0">
+                    SHARED BY {{ b.sharedByName }}
+                  </span>
+                }
+                @if (camp.externalClientName) {
+                  <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold bg-cv-well border border-cv-border text-cv-ink-muted shrink-0">
+                    Client: {{ camp.externalClientName }}
+                  </span>
+                }
+                @if ((b.sharedPartners?.length || 0) > 0) {
+                  <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold bg-[#007656]/15 text-cv-green shrink-0">
+                    Shared with {{ b.sharedPartners!.length }} partner(s)
+                  </span>
+                }
                 @if (camp.startDate || camp.endDate) {
                   <span class="text-xs text-cv-ink-muted tabular-nums">
                     {{ camp.startDate || 'Start' }} → {{ camp.endDate || 'Ongoing' }}
@@ -66,25 +81,36 @@ export interface AssignCreatorPayload {
           </div>
 
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            @if (manageableCreators().length > 0) {
+            @if (b.canContribute) {
+              <button type="button" (click)="contributeToCampaign.emit(camp)"
+                      class="h-9 px-3.5 rounded-[4px] bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">
+                + CONTRIBUTE CREATOR &amp; REELS
+              </button>
+            } @else if (manageableCreators().length > 0 && !b.sharedWithMe) {
               <button type="button" (click)="showAssignForm.set(!showAssignForm())"
                       class="h-9 px-3.5 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">
                 {{ showAssignForm() ? 'Hide Assign' : '+ ASSIGN CREATOR' }}
               </button>
             }
-            <button type="button" (click)="bulkImportToCampaign.emit(camp)"
-                    class="h-9 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-medium text-cv-ink cursor-pointer transition-colors">
-              + Bulk Import Reels
-            </button>
-            <button type="button" (click)="shareCampaignReport.emit(camp)"
-                    class="h-9 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-medium text-cv-ink cursor-pointer transition-colors">
-              Share Report ↗
-            </button>
+            @if (!b.sharedWithMe) {
+              <button type="button" (click)="bulkImportToCampaign.emit(camp)"
+                      class="h-9 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-medium text-cv-ink cursor-pointer transition-colors">
+                + Bulk Import Reels
+              </button>
+              <button type="button" (click)="shareWithPartner.emit(camp)"
+                      class="h-9 px-3.5 rounded-[4px] bg-[#5738af]/15 hover:bg-[#5738af]/25 border border-[#5738af]/50 text-xs font-semibold text-cv-ink cursor-pointer transition-colors">
+                Share with Partner
+              </button>
+              <button type="button" (click)="shareCampaignReport.emit(camp)"
+                      class="h-9 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-medium text-cv-ink cursor-pointer transition-colors">
+                Share Report ↗
+              </button>
+            }
             <button type="button" (click)="exportCampaignPdf.emit(camp)"
                     class="h-9 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-medium text-cv-ink cursor-pointer transition-colors">
               PDF Recap
             </button>
-            @if (canManageCampaign()) {
+            @if (canManageCampaign() && !b.sharedWithMe) {
               <button type="button" (click)="editCampaign.emit(camp)"
                       class="h-9 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-medium text-cv-ink cursor-pointer transition-colors">
                 Edit
@@ -311,7 +337,7 @@ export interface AssignCreatorPayload {
                 <div class="px-5 py-3.5 hover:bg-cv-hover-subtle transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div (click)="openCreator.emit(row.creator)" class="flex items-center gap-3 min-w-0 cursor-pointer flex-1">
                     @if (row.creator.avatarUrl) {
-                      <img [src]="row.creator.avatarUrl" [alt]="row.creator.name" (error)="row.creator.avatarUrl = null" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
+                      <img [src]="row.creator.avatarUrl" [alt]="row.creator.name + ' profile avatar'" width="40" height="40" loading="lazy" (error)="row.creator.avatarUrl = null" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                     } @else {
                       <div class="w-10 h-10 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold text-base flex items-center justify-center shrink-0">
                         {{ row.creator.name.substring(0, 2).toUpperCase() }}
@@ -394,7 +420,7 @@ export interface AssignCreatorPayload {
                 <div class="px-5 py-3.5 hover:bg-cv-hover-subtle transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div (click)="openReel.emit(r)" class="flex items-center gap-3 min-w-0 cursor-pointer flex-1">
                     @if (r.thumbnailUrl) {
-                      <img [src]="r.thumbnailUrl" alt="Reel preview" (error)="r.thumbnailUrl = ''" class="w-11 h-11 rounded-[4px] object-cover border border-cv-border shrink-0"/>
+                      <img [src]="r.thumbnailUrl" [alt]="displayTitle(r) + ' Instagram Reel thumbnail'" width="44" height="44" loading="lazy" (error)="r.thumbnailUrl = ''" class="w-11 h-11 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                     } @else {
                       <div class="w-11 h-11 rounded-[4px] bg-cv-control text-[#f54e26] font-headline text-xs font-bold flex items-center justify-center shrink-0">REEL</div>
                     }
@@ -499,6 +525,8 @@ export class CampaignDetailViewComponent implements OnChanges {
   bulkImportToCampaign = output<Campaign>();
   shareCampaignReport = output<Campaign>();
   exportCampaignPdf = output<Campaign>();
+  shareWithPartner = output<Campaign>();
+  contributeToCampaign = output<Campaign>();
 
   readonly Math = Math;
   readonly safeExternalUrl = safeExternalUrl;

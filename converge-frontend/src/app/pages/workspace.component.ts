@@ -4,8 +4,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { Observable } from 'rxjs';
-import { ApiService, Agency, AuditLog, Brand, Campaign, CampaignDetailBundle, CampaignSummary, Creator, CreatorInsightsBundle, DeliverableInsightsBundle, HashtagPerfRow, InstagramStatus, ReelDeliverable, ReelDeltaSummary, ReelSnapshotPoint, SharedReportRecord } from '../services/api.service';
+import { ApiService, Agency, AuditLog, Brand, Campaign, CampaignDetailBundle, CampaignShareRecord, CampaignSummary, Creator, CreatorInsightsBundle, DeliverableInsightsBundle, DeliverableShareMeta, DeliverableShareRecord, DeliverableSharesBundle, HashtagPerfRow, InstagramStatus, PartnerLinkRecord, PartnerLinksBundle, ReelDeliverable, ReelDeltaSummary, ReelSnapshotPoint, SharedReportRecord } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
+import { SeoService } from '../services/seo.service';
 import { DashboardExitAware, DashboardExitController } from '../services/auth.guard';
 import { ConfirmModalComponent } from '../components/confirm-modal.component';
 import { AgencyFormModalComponent, AgencyFormPayload } from '../components/agency-form-modal.component';
@@ -17,6 +18,9 @@ import { CreateShareReportPayload, ShareReportModalComponent } from '../componen
 import { ExecutivePdfModalComponent } from '../components/executive-pdf-modal.component';
 import { CreatorInsightsViewComponent } from '../components/creator-insights-view.component';
 import { ReelInsightsViewComponent } from '../components/reel-insights-view.component';
+import { InvitePartnerPayload, PartnerConnectModalComponent } from '../components/partner-connect-modal.component';
+import { CreateDeliverableSharePayload, ShareDeliverablesModalComponent } from '../components/share-deliverables-modal.component';
+import { ContributeCampaignPayload, ShareCampaignModalComponent, ShareCampaignPayload } from '../components/share-campaign-modal.component';
 import { AppHeaderComponent } from '../components/app-header.component';
 import { AppFooterComponent } from '../components/app-footer.component';
 import { ThemeToggleComponent } from '../components/theme-toggle.component';
@@ -30,7 +34,7 @@ import { safeExternalUrl } from '../utils/url-safety';
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmModalComponent, AgencyFormModalComponent, AgencyDetailsModalComponent, BulkImportModalComponent, CampaignFormModalComponent, CampaignDetailViewComponent, ShareReportModalComponent, ExecutivePdfModalComponent, CreatorInsightsViewComponent, ReelInsightsViewComponent, AppHeaderComponent, AppFooterComponent, ThemeToggleComponent],
+  imports: [CommonModule, FormsModule, ConfirmModalComponent, AgencyFormModalComponent, AgencyDetailsModalComponent, BulkImportModalComponent, CampaignFormModalComponent, CampaignDetailViewComponent, ShareReportModalComponent, ExecutivePdfModalComponent, CreatorInsightsViewComponent, ReelInsightsViewComponent, PartnerConnectModalComponent, ShareDeliverablesModalComponent, ShareCampaignModalComponent, AppHeaderComponent, AppFooterComponent, ThemeToggleComponent],
   template: `
     <div [class.cv-print-hide]="showPdfModal()" class="bg-cv-canvas text-cv-ink font-body antialiased min-h-screen flex flex-col overflow-x-clip selection:bg-[#f54e26]/25 selection:text-cv-ink">
       <!-- Editorial Header -->
@@ -88,50 +92,63 @@ import { safeExternalUrl } from '../utils/url-safety';
             <span>Loading your workspace...</span>
           </div>
         } @else if (brands().length === 0) {
-          <!-- Brutalist Waiting State (Fits Cleanly in 1 Viewport) -->
+          <!-- Self-Serve Workspace Setup / Waiting State -->
           <div class="flex-1 flex items-center justify-center py-4">
-            <div class="w-full max-w-[500px] bg-cv-card rounded-[8px] border border-cv-border-strong shadow-[6px_6px_0px_#f54e26] p-6 sm:p-8 text-center animate-fade-in-up">
-              <!-- Playful VSK Lockup -->
-              <div class="inline-flex items-center mb-5 select-none">
-                <div class="px-2.5 py-1 bg-[#5738af] text-[#fff6e8] font-headline uppercase font-bold text-base tracking-[0.03em] -rotate-12 -mr-1.5 z-10 shadow-md">
-                  HELLO!
+            <div class="w-full max-w-[520px] bg-cv-card rounded-[8px] border border-cv-border-strong shadow-[6px_6px_0px_#f54e26] p-6 sm:p-8 text-center animate-fade-in-up">
+              <div class="inline-flex items-center mb-4 select-none">
+                <div class="px-2.5 py-1 font-headline uppercase font-bold text-base tracking-[0.03em] -rotate-12 -mr-1.5 z-10 shadow-md"
+                     [ngClass]="workspaceType() === 'AGENCY' ? 'bg-[#5738af] text-[#fff6e8]' : 'bg-[#f54e26] text-[#111111]'">
+                  {{ workspaceType() === 'AGENCY' ? 'AGENCY' : 'BRAND' }}
                 </div>
                 <div class="w-12 h-12 rounded-xl bg-cv-well border border-cv-border flex items-center justify-center p-1.5 shadow-lg">
-                  <img src="/converge-logo.svg" alt="Converge" class="w-full h-full object-contain"/>
-                </div>
-                <div class="w-8 h-8 rounded-full bg-[#007656] border-2 border-cv-card flex items-center justify-center -ml-2 -mt-6 shadow-md">
-                  <div class="flex items-center gap-1">
-                    <span class="w-1.5 h-2 rounded-full bg-[#fff6e8] flex items-center justify-end pr-0.5"><span class="w-0.5 h-0.5 rounded-full bg-[#111111]"></span></span>
-                    <span class="w-1.5 h-2 rounded-full bg-[#fff6e8] flex items-center justify-end pr-0.5"><span class="w-0.5 h-0.5 rounded-full bg-[#111111]"></span></span>
-                  </div>
+                  <img src="/converge-logo.svg" alt="Converge logo" width="48" height="48" class="w-full h-full object-contain"/>
                 </div>
               </div>
 
               <div>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-[4px] bg-cv-well border border-cv-border text-cv-gold text-xs font-semibold">
-                  <span class="w-1.5 h-1.5 rounded-full bg-cv-gold"></span>
-                  <span>Workspace Not Ready</span>
-                </span>
-                <h1 class="font-headline uppercase text-3xl sm:text-4xl font-bold text-cv-ink tracking-[0.015em] leading-[0.98] mt-4">
-                  YOUR WORKSPACE IS<br/><span class="text-[#f54e26]">NOT READY YET</span>
+                <h1 class="font-headline uppercase text-3xl sm:text-4xl font-bold text-cv-ink tracking-[0.015em] leading-[0.98] mt-2">
+                  LAUNCH YOUR STANDALONE<br/>
+                  <span [ngClass]="workspaceType() === 'AGENCY' ? 'text-[#5738af]' : 'text-[#f54e26]'">
+                    {{ workspaceType() === 'AGENCY' ? 'AGENCY WORKSPACE' : 'BRAND WORKSPACE' }}
+                  </span>
                 </h1>
                 <p class="text-sm text-cv-ink-muted mt-3 leading-relaxed max-w-md mx-auto">
-                  Signed in as <strong class="text-cv-ink">{{ auth.currentUser()?.email }}</strong>. Ask your administrator or brand manager to link and activate your brand or agency workspace—it will appear here automatically.
+                  Signed in as <strong class="text-cv-ink">{{ auth.currentUser()?.email }}</strong>. Name your {{ workspaceType() === 'AGENCY' ? 'agency' : 'brand' }} to start operating solo right away, or refresh if an admin already provisioned your workspace.
                 </p>
               </div>
 
-              <div class="mt-6 flex flex-col items-center gap-3">
+              <form (ngSubmit)="submitSelfServeWorkspace()" class="mt-5 text-left space-y-3">
+                @if (selfSetupError()) {
+                  <div class="px-3 py-2 rounded-[4px] bg-cv-danger-bg border border-[#ff5c5c]/40 text-cv-danger-ink text-xs font-medium">
+                    {{ selfSetupError() }}
+                  </div>
+                }
+                <div>
+                  <label for="self-setup-name" class="block text-xs font-medium text-cv-ink mb-1">
+                    {{ workspaceType() === 'AGENCY' ? 'Agency organization name' : 'Brand organization name' }}
+                  </label>
+                  <input id="self-setup-name"
+                         [ngModel]="selfSetupName()"
+                         (ngModelChange)="selfSetupName.set($event); selfSetupError.set('')"
+                         name="selfSetupName"
+                         required
+                         [placeholder]="workspaceType() === 'AGENCY' ? 'e.g. Prism Talent Studio' : 'e.g. Acme Skincare'"
+                         class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border-strong text-sm text-cv-ink outline-none focus:border-[#f54e26]"/>
+                </div>
+                <button type="submit" [disabled]="selfSetupBusy() || selfSetupName().trim().length < 2"
+                        class="w-full h-11 rounded-[4px] border-2 border-[#111111] shadow-[3px_3px_0px_var(--cv-shadow-ink)] font-headline uppercase tracking-[0.03em] text-xl font-bold cursor-pointer transition-all disabled:opacity-50"
+                        [ngClass]="workspaceType() === 'AGENCY' ? 'bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8]' : 'bg-[#f54e26] hover:bg-[#ff643e] text-[#111111]'">
+                  {{ selfSetupBusy() ? 'CREATING WORKSPACE...' : (workspaceType() === 'AGENCY' ? 'CREATE AGENCY WORKSPACE ↗' : 'CREATE BRAND WORKSPACE ↗') }}
+                </button>
+              </form>
+
+              <div class="mt-5 pt-4 border-t border-cv-border-soft flex flex-col items-center gap-2">
                 <button
                   type="button"
                   (click)="loadBrands(true)"
                   [disabled]="refreshingWorkspace()"
-                  class="h-11 px-7 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] border-2 border-[#111111] shadow-[3px_3px_0px_var(--cv-shadow-ink)] active:translate-x-[1px] active:translate-y-[1px] font-headline uppercase tracking-[0.03em] text-xl font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60">
-                  @if (refreshingWorkspace()) {
-                    <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
-                    <span>CHECKING...</span>
-                  } @else {
-                    <span>REFRESH WORKSPACE ↻</span>
-                  }
+                  class="text-xs font-semibold text-cv-ink-muted hover:text-cv-ink underline cursor-pointer">
+                  {{ refreshingWorkspace() ? 'Checking for invites...' : 'Already provisioned by an admin? Check again ↻' }}
                 </button>
                 <p class="text-xs text-cv-ink-muted">
                   Wrong email?
@@ -193,20 +210,47 @@ import { safeExternalUrl } from '../utils/url-safety';
             (openReel)="openDeliverableInsights($event)"
             (bulkImportToCampaign)="openBulkImportModal($event.id)"
             (shareCampaignReport)="openShareModal($event.id)"
-            (exportCampaignPdf)="openCampaignPdf($event)">
+            (exportCampaignPdf)="openCampaignPdf($event)"
+            (shareWithPartner)="openCampaignShareModal($event)"
+            (contributeToCampaign)="openCampaignContributeModal($event)">
           </app-campaign-detail-view>
         } @else {
           <!-- Workspace Header -->
           <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-cv-border-soft animate-fade-in-up">
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap mb-1">
-                <span class="font-headline uppercase text-base sm:text-lg font-bold tracking-[0.03em] text-[#f54e26] leading-none truncate">
+                <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wider shrink-0"
+                      [ngClass]="workspaceType() === 'AGENCY' ? 'bg-[#5738af] text-[#fff6e8]' : 'bg-[#f54e26] text-[#111111]'">
+                  {{ workspaceType() === 'AGENCY' ? 'AGENCY WORKSPACE' : 'BRAND WORKSPACE' }}
+                </span>
+                <span class="font-headline uppercase text-base sm:text-lg font-bold tracking-[0.03em] leading-none truncate"
+                      [ngClass]="workspaceType() === 'AGENCY' ? 'text-[#5738af]' : 'text-[#f54e26]'">
                   {{ currentPartnerAgency()?.name || currentBrand()?.name }}
                 </span>
+                @if (currentBrand()?.code; as wsCode) {
+                  <button type="button" (click)="copyWorkspaceCode(wsCode)"
+                          class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-[10px] font-mono text-cv-ink-muted hover:text-cv-ink hover:border-[#f54e26] cursor-pointer"
+                          title="Copy workspace code to connect with partners">
+                    {{ wsCode }} ⧉
+                  </button>
+                }
               </div>
               <h1 class="font-headline uppercase text-3xl sm:text-4xl font-bold tracking-[0.015em] text-cv-ink leading-none">{{ viewTitle() }}</h1>
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" (click)="openPartnerConnectModal()"
+                      class="h-9 px-3.5 rounded-[4px] bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8] border border-[#111111] text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer relative">
+                <span>Partners ({{ partnerLinks()?.connected?.length || 0 }})</span>
+                @if (incomingPartnerRequestCount() > 0) {
+                  <span class="px-1.5 py-0.2 rounded-full bg-[#f54e26] text-[#111111] text-[10px] font-extrabold leading-tight">
+                    +{{ incomingPartnerRequestCount() }}
+                  </span>
+                }
+              </button>
+              <button type="button" (click)="openDeliverableShareModal()"
+                      class="h-9 px-3.5 rounded-[4px] bg-[#007656] hover:bg-[#008e68] text-[#fff6e8] border border-[#111111] text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer">
+                <span>Share Reels</span>
+              </button>
               <button type="button" (click)="openBulkImportModal()"
                       class="h-9 px-3.5 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] border border-[#111111] text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer">
                 <span>+ Bulk Import</span>
@@ -273,7 +317,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                       [ngClass]="activeTab() === 'instagram' ? 'border-[#f54e26] text-cv-ink' : 'border-transparent text-cv-ink-muted hover:text-cv-ink'">
                 INSTAGRAM LOOKUP
               </button>
-              @if (canManageAgencies()) {
+              @if (canManageAgencies() && workspaceType() === 'BRAND') {
                 <button type="button" (click)="switchTab('agencies')"
                         class="pb-2.5 -mb-px border-b-2 font-headline uppercase tracking-[0.03em] text-lg font-bold whitespace-nowrap transition-colors inline-flex items-center gap-2 cursor-pointer"
                         [ngClass]="activeTab() === 'agencies' ? 'border-[#f54e26] text-cv-ink' : 'border-transparent text-cv-ink-muted hover:text-cv-ink'">
@@ -358,7 +402,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                   <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-cv-border-soft">
                     <div class="flex items-start sm:items-center gap-4 min-w-0">
                       @if (p.avatarUrl) {
-                        <img [src]="p.avatarUrl" [alt]="p.name" (error)="p.avatarUrl = ''" class="w-14 h-14 rounded-[4px] object-cover border border-cv-border-strong shrink-0"/>
+                        <img [src]="p.avatarUrl" [alt]="(p.name || p.username) + ' Instagram avatar'" width="56" height="56" loading="lazy" (error)="p.avatarUrl = ''" class="w-14 h-14 rounded-[4px] object-cover border border-cv-border-strong shrink-0"/>
                       } @else {
                         <div class="w-14 h-14 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold text-xl flex items-center justify-center shrink-0">
                           {{ (p.name || p.username || 'IG').substring(0, 2).toUpperCase() }}
@@ -474,7 +518,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                             <div (click)="openLookupReelInsights(m, p)" class="p-3.5 rounded-[4px] bg-cv-well border border-cv-border hover:border-[#f54e26] flex flex-col justify-between gap-2.5 cursor-pointer transition-colors">
                               <div class="space-y-2">
                                 @if (m.thumbnailUrl) {
-                                  <img [src]="m.thumbnailUrl" alt="Media preview" (error)="m.thumbnailUrl = ''" class="w-full h-36 object-cover rounded-[4px] bg-cv-control"/>
+                                  <img [src]="m.thumbnailUrl" [alt]="(p.username || p.name || 'Creator') + ' Instagram media preview'" width="320" height="144" loading="lazy" (error)="m.thumbnailUrl = ''" class="w-full h-36 object-cover rounded-[4px] bg-cv-control"/>
                                 }
                                 <div class="flex items-center justify-between gap-2">
                                   <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase"
@@ -1199,7 +1243,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                         + CREATE CAMPAIGN
                       </button>
                     }
-                    @if (creators().length === 0) {
+                    @if (creators().length === 0 && workspaceType() === 'BRAND') {
                       <button type="button" (click)="loadDemoCampaign()" [disabled]="demoBusy()"
                               class="h-9 px-4 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-semibold text-cv-ink cursor-pointer transition-colors">
                         Try Demo Campaign
@@ -1220,6 +1264,16 @@ import { safeExternalUrl } from '../utils/url-safety';
                                     [ngClass]="camp.status === 'ACTIVE' ? 'bg-[#007656] text-[#fff6e8]' : (camp.status === 'PLANNING' ? 'bg-[#5738af] text-[#fff6e8]' : (camp.status === 'COMPLETED' ? 'bg-cv-ink text-cv-ink-inverse' : 'bg-[#fabf29] text-[#111111]'))">
                                 {{ camp.status }}
                               </span>
+                              @if (camp.sharedWithMe) {
+                                <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wide bg-[#5738af] text-[#fff6e8]">
+                                  SHARED BY {{ camp.sharedByName }}
+                                </span>
+                              }
+                              @if (camp.externalClientName) {
+                                <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold bg-cv-well border border-cv-border text-cv-ink-muted">
+                                  Client: {{ camp.externalClientName }}
+                                </span>
+                              }
                               @if (camp.startDate || camp.endDate) {
                                 <span class="text-[11px] text-cv-ink-subtle">{{ camp.startDate || 'Start' }} → {{ camp.endDate || 'Ongoing' }}</span>
                               }
@@ -1472,7 +1526,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                         <div class="flex items-start justify-between gap-2">
                           <div (click)="inspectCreator(c)" class="flex items-center gap-3 cursor-pointer min-w-0">
                             @if (c.avatarUrl) {
-                              <img [src]="c.avatarUrl" [alt]="c.name" (error)="c.avatarUrl = null" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
+                              <img [src]="c.avatarUrl" [alt]="c.name + ' profile avatar'" width="40" height="40" loading="lazy" (error)="c.avatarUrl = null" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                             } @else {
                               <div class="w-10 h-10 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold text-lg flex items-center justify-center shrink-0">
                                 {{ c.name.substring(0, 2).toUpperCase() }}
@@ -1760,6 +1814,7 @@ import { safeExternalUrl } from '../utils/url-safety';
       <!-- Create / Edit Campaign Modal -->
       <app-campaign-form-modal
         [open]="showCampaignModal()"
+        [workspaceType]="workspaceType()"
         [campaign]="editingCampaign()"
         [currency]="currentBrand()?.currency || 'INR'"
         [busy]="campaignSaving()"
@@ -1767,6 +1822,57 @@ import { safeExternalUrl } from '../utils/url-safety';
         (close)="closeCampaignFormModal()"
         (save)="saveCampaign($event)">
       </app-campaign-form-modal>
+
+      <!-- Two-Way Partner Collaboration Modal -->
+      <app-partner-connect-modal
+        [open]="showPartnerModal()"
+        [workspaceType]="workspaceType()"
+        [workspaceCode]="currentBrand()?.code || ''"
+        [links]="partnerLinks()"
+        [busy]="partnerBusy()"
+        [errorMsg]="partnerError()"
+        (close)="showPartnerModal.set(false)"
+        (copyCode)="copyWorkspaceCode($event)"
+        (invite)="submitPartnerInvite($event)"
+        (accept)="acceptPartnerRequest($event)"
+        (decline)="declinePartnerRequest($event)"
+        (disconnect)="disconnectPartner($event)">
+      </app-partner-connect-modal>
+
+      <!-- Live Creator / Deliverable Sharing Modal -->
+      <app-share-deliverables-modal
+        [open]="showDeliverableShareModal()"
+        [workspaceType]="workspaceType()"
+        [connectedPartners]="partnerLinks()?.connected || []"
+        [ownedCreators]="manageableCreators()"
+        [allDeliverables]="deliverables()"
+        [ownedCampaigns]="ownedCampaigns()"
+        [shares]="deliverableShares()"
+        [busy]="deliverableShareBusy()"
+        [errorMsg]="deliverableShareError()"
+        (close)="showDeliverableShareModal.set(false)"
+        (createShare)="submitDeliverableShare($event)"
+        (revoke)="revokeDeliverableShare($event)"
+        (tagCampaign)="tagIncomingShareToCampaign($event)">
+      </app-share-deliverables-modal>
+
+      <!-- Shared Campaign Share / Agency Contribute Modal -->
+      <app-share-campaign-modal
+        [open]="showCampaignShareModal()"
+        [mode]="campaignShareMode()"
+        [workspaceType]="workspaceType()"
+        [campaign]="campaignForShareModal()"
+        [connectedPartners]="partnerLinks()?.connected || []"
+        [existingShares]="campaignSharesList()"
+        [ownedCreators]="manageableCreators()"
+        [allDeliverables]="deliverables()"
+        [busy]="campaignShareBusy()"
+        [errorMsg]="campaignShareError()"
+        (close)="showCampaignShareModal.set(false)"
+        (shareCampaign)="submitCampaignShare($event)"
+        (revokeShare)="revokeCampaignShare($event)"
+        (contribute)="submitCampaignContribution($event)">
+      </app-share-campaign-modal>
 
       <!-- Sign Out Confirmation Modal -->
       <app-confirm-modal
@@ -1949,6 +2055,36 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   campaignFormError = signal('');
   campaignAssignBusy = signal(false);
 
+  // Standalone Brand / Agency Workspace + Collaboration State
+  workspaceType = computed<'BRAND' | 'AGENCY'>(() => this.auth.isAgencyUser() ? 'AGENCY' : 'BRAND');
+  currentAgency = signal<Agency | null>(null);
+  selfSetupName = signal('');
+  selfSetupBusy = signal(false);
+  selfSetupError = signal('');
+
+  sharedDeliverableMeta = signal<Record<string, DeliverableShareMeta>>({});
+  sharedCreatorMeta = signal<Record<string, DeliverableShareMeta>>({});
+
+  partnerLinks = signal<PartnerLinksBundle | null>(null);
+  showPartnerModal = signal(false);
+  partnerBusy = signal(false);
+  partnerError = signal('');
+
+  deliverableShares = signal<DeliverableSharesBundle | null>(null);
+  showDeliverableShareModal = signal(false);
+  deliverableShareBusy = signal(false);
+  deliverableShareError = signal('');
+
+  showCampaignShareModal = signal(false);
+  campaignShareMode = signal<'share' | 'contribute'>('share');
+  campaignForShareModal = signal<Campaign | CampaignSummary | null>(null);
+  campaignSharesList = signal<CampaignShareRecord[]>([]);
+  campaignShareBusy = signal(false);
+  campaignShareError = signal('');
+
+  incomingPartnerRequestCount = computed(() => this.partnerLinks()?.incomingRequests?.length || 0);
+  ownedCampaigns = computed(() => this.campaigns().filter(c => !c.sharedWithMe));
+
   hasDemoData = computed(() =>
     this.creators().some(c => !!c.demoData) || this.deliverables().some(r => !!r.demoData)
   );
@@ -2011,10 +2147,17 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     const brand = this.currentBrand();
     if (!user || !brand) return false;
     if (user.role === 'SYSTEM_ADMIN') return true;
+    if (this.workspaceType() === 'AGENCY') {
+      const ag = this.currentAgency();
+      return !!ag && !!ag.contactEmail && ag.contactEmail.trim().toLowerCase() === user.email.trim().toLowerCase();
+    }
     return !!brand.managerEmail && brand.managerEmail.trim().toLowerCase() === user.email.trim().toLowerCase();
   });
 
   currentPartnerAgency = computed(() => {
+    if (this.workspaceType() === 'AGENCY') {
+      return this.currentAgency();
+    }
     const user = this.auth.currentUser();
     if (!user || this.canManageAgencies()) return null;
     const email = user.email.trim().toLowerCase();
@@ -2027,8 +2170,15 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   canManageCreatorDeliverables(c: Creator | null | undefined): boolean {
     if (!c) return false;
-    // Live lookup previews without a persisted creator record are not agency-owned yet.
+    // Live lookup previews without a persisted creator record are editable before tracking.
     if (!c.id) return true;
+    // Read-only partner-shared creators cannot be mutated by the recipient.
+    if (this.sharedCreatorMeta()[c.id]?.readOnly) {
+      return false;
+    }
+    if (this.workspaceType() === 'AGENCY') {
+      return true;
+    }
     if (this.isAgencyManagedCreator(c)) {
       return !!this.currentPartnerAgency();
     }
@@ -2302,10 +2452,17 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     private api: ApiService,
     public auth: AuthService,
     private router: Router,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private seo: SeoService
   ) {}
 
   ngOnInit(): void {
+    this.seo.update({
+      title: 'Workspace | Converge',
+      description: 'Converge private workspace for managing creators, campaigns, and live Instagram Reel deliverables.',
+      path: '/workspace',
+      robots: 'noindex, nofollow'
+    });
     this.route.queryParams
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(params => {
@@ -2354,6 +2511,9 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     this.showBulkImportModal.set(false);
     this.showShareModal.set(false);
     this.showPdfModal.set(false);
+    this.showPartnerModal.set(false);
+    this.showDeliverableShareModal.set(false);
+    this.showCampaignShareModal.set(false);
     this.editingGoal.set(false);
     this.editingCampaign.set(null);
     this.campaignToDelete.set(null);
@@ -2430,6 +2590,60 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     if (manualRefresh) {
       this.refreshingWorkspace.set(true);
     }
+    if (this.workspaceType() === 'AGENCY') {
+      this.api.listStandaloneAgencies().subscribe({
+        next: (agencyList) => {
+          const adapted: Brand[] = agencyList.map(a => ({
+            id: a.id,
+            code: a.code || '',
+            name: a.name,
+            slug: a.slug || a.handle || '',
+            domain: a.domain || '',
+            region: a.region || '',
+            tier: a.roleBadge || 'Agency',
+            currency: a.currency || 'INR',
+            locale: a.locale || 'en-IN',
+            description: a.description || '',
+            instagramHandle: a.instagramHandle || '',
+            contactNumber: a.contactNumber || '',
+            status: (a.status === 'DRAFT' ? 'DRAFT' : 'ACTIVE') as 'ACTIVE' | 'PENDING' | 'DRAFT',
+            managerName: a.contactName || '',
+            managerEmail: a.contactEmail || '',
+            managerRoleTitle: a.roleBadge || 'Agency Manager',
+            targetViewsGoal: a.targetViewsGoal ?? null,
+            createdAt: a.createdAt || a.connectedAt || '',
+            updatedAt: a.updatedAt || a.connectedAt || ''
+          }));
+          this.brands.set(adapted);
+          this.loaded.set(true);
+          this.refreshingWorkspace.set(false);
+          if (adapted.length > 0) {
+            const requested = this.pendingQueryParams['brand'];
+            const resolved = adapted.some(b => b.id === requested) ? requested : adapted[0].id;
+            if (!requested || requested !== resolved) {
+              this.navigateWorkspace({
+                brand: resolved,
+                tab: this.normalizeWorkspaceTab(this.pendingQueryParams['tab']),
+                campaign: this.pendingQueryParams['campaign'],
+                creator: this.pendingQueryParams['creator'],
+                reel: this.pendingQueryParams['reel'],
+                liveReel: this.pendingQueryParams['liveReel'],
+                igHandle: this.pendingQueryParams['igHandle']
+              }, true);
+            }
+            this.applyWorkspaceRouteState(adapted, { ...this.pendingQueryParams, brand: resolved });
+          } else if (manualRefresh) {
+            this.showToast('Checked for agency workspace updates.');
+          }
+        },
+        error: () => {
+          this.loaded.set(true);
+          this.refreshingWorkspace.set(false);
+        }
+      });
+      return;
+    }
+
     this.api.listBrands().subscribe({
       next: (list) => {
         this.brands.set(list);
@@ -2534,11 +2748,47 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   selectBrand(brandId: string, skipAutoLoginSync = false) {
     this.selectedBrandId.set(brandId);
     this.auditLoadedBrandId = '';
+    if (this.workspaceType() === 'AGENCY') {
+      this.api.getAgencyOverview(brandId).subscribe({
+        next: (res) => {
+          this.currentAgency.set(res.agency);
+          this.currentBrand.set(res.brand);
+          this.agencies.set([]);
+          this.campaigns.set(res.campaigns || []);
+          this.sharedDeliverableMeta.set(res.sharedDeliverableMeta || {});
+          this.sharedCreatorMeta.set(res.sharedCreatorMeta || {});
+          this.hashtagAnalytics.set(res.hashtagAnalytics || []);
+          this.creatorHashtags.set(res.creatorHashtags || {});
+          this.creators.set(res.creators || []);
+          const list = res.deliverables || res.recentReels || [];
+          this.deliverables.set(list);
+          this.reelDeltas.set(res.reelDeltas || {});
+          this.stats.set(res.stats);
+          this.loadCollaborationState('AGENCY', brandId);
+          if (this.inspectedCampaignId()) {
+            this.loadCampaignDetailById(this.inspectedCampaignId());
+          }
+          if (this.activeTab() === 'agencies') {
+            this.switchTab('overview');
+          } else if (this.activeTab() === 'audit') {
+            this.loadAuditLogs(brandId);
+          }
+        },
+        error: (err) => {
+          this.showToast(err?.error?.error || 'Could not load agency workspace.');
+        }
+      });
+      return;
+    }
+
     this.api.getBrandOverview(brandId).subscribe({
       next: (res) => {
+        this.currentAgency.set(null);
         this.currentBrand.set(res.brand);
         this.agencies.set(res.agencies);
         this.campaigns.set(res.campaigns || []);
+        this.sharedDeliverableMeta.set(res.sharedDeliverableMeta || {});
+        this.sharedCreatorMeta.set(res.sharedCreatorMeta || {});
         this.hashtagAnalytics.set(res.hashtagAnalytics || []);
         this.creatorHashtags.set(res.creatorHashtags || {});
         this.creators.set(res.creators);
@@ -2546,6 +2796,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
         this.deliverables.set(list);
         this.reelDeltas.set(res.reelDeltas || {});
         this.stats.set(res.stats);
+        this.loadCollaborationState('BRAND', brandId);
         if (this.inspectedCampaignId()) {
           this.loadCampaignDetailById(this.inspectedCampaignId());
         }
@@ -2567,7 +2818,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   private triggerAutoSyncOnLogin(brandId: string): void {
     if (this.syncing()) return;
     this.syncing.set(true);
-    this.api.syncBrandDeliverables(brandId, 'login').subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.syncAgencyDeliverables(brandId)
+      : this.api.syncBrandDeliverables(brandId, 'login');
+    req$.subscribe({
       next: (res) => {
         this.syncing.set(false);
         if (res.status !== 'RECENTLY_SYNCED' && (res.syncedCount || 0) > 0 && this.selectedBrandId() === brandId) {
@@ -2586,7 +2840,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   loadAuditLogs(brandId = this.selectedBrandId()) {
     if (!brandId) return;
     this.auditLoadedBrandId = brandId;
-    this.api.listAuditLogs(brandId).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.listAgencyAuditLogs(brandId)
+      : this.api.listAuditLogs(brandId);
+    req$.subscribe({
       next: (res) => this.auditLogs.set(res.items),
       error: () => {}
     });
@@ -2631,13 +2888,17 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   addFetchedCreatorToRoster(profile: any) {
     if (!this.selectedBrandId()) return;
     this.addingFetched.set(true);
-    this.api.addDirectCreator(this.selectedBrandId(), {
+    const payload = {
       name: profile.name || profile.username,
       handle: profile.handle,
       bio: profile.bio || '',
       managementHandle: profile.suggestedManagementHandle || '',
       previousBrandPartners: Array.isArray(profile.detectedBrandPartners) ? profile.detectedBrandPartners.join(', ') : ''
-    }).subscribe({
+    };
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.addAgencyCreator(this.selectedBrandId(), payload)
+      : this.api.addDirectCreator(this.selectedBrandId(), payload);
+    req$.subscribe({
       next: (created) => {
         this.addingFetched.set(false);
         this.selectBrand(this.selectedBrandId());
@@ -3186,7 +3447,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   submitDirectCreator() {
     if (!this.newCreatorHandle.trim()) return;
-    this.api.addDirectCreator(this.selectedBrandId(), {
+    const payload = {
       name: this.newCreatorName.trim(),
       handle: this.newCreatorHandle.trim(),
       email: this.newCreatorEmail.trim(),
@@ -3197,7 +3458,11 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
       country: this.newCreatorCountry.trim(),
       costMode: this.newCreatorCostMode,
       costQuoted: this.newCreatorCost ? String(this.newCreatorCost).trim() : ''
-    }).subscribe({
+    };
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.addAgencyCreator(this.selectedBrandId(), payload)
+      : this.api.addDirectCreator(this.selectedBrandId(), payload);
+    req$.subscribe({
       next: () => {
         this.modalCostMenuOpen.set(false);
         this.showAddCreatorModal.set(false);
@@ -3212,7 +3477,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
         this.newCreatorCost = '';
         this.igLookupHint.set('');
         this.selectBrand(this.selectedBrandId());
-        this.showToast('Direct creator added!');
+        this.showToast(this.workspaceType() === 'AGENCY' ? 'Creator added to agency roster!' : 'Direct creator added!');
       },
       error: (err) => this.showToast(err?.error?.error || 'Could not add creator.')
     });
@@ -3328,7 +3593,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   triggerSync() {
     if (!this.selectedBrandId()) return;
     this.syncing.set(true);
-    this.api.syncBrandDeliverables(this.selectedBrandId()).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.syncAgencyDeliverables(this.selectedBrandId())
+      : this.api.syncBrandDeliverables(this.selectedBrandId());
+    req$.subscribe({
       next: (res) => {
         this.syncing.set(false);
         this.selectBrand(this.selectedBrandId());
@@ -3344,7 +3612,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   exportCsv() {
     if (!this.selectedBrandId()) return;
     const camp = this.selectedCampaignFilter();
-    this.api.exportBrandCsv(this.selectedBrandId(), camp).subscribe(blob => {
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.exportAgencyCsv(this.selectedBrandId(), camp)
+      : this.api.exportBrandCsv(this.selectedBrandId(), camp);
+    req$.subscribe(blob => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -3383,7 +3654,24 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
       return;
     }
     this.savingGoal.set(true);
-    this.api.updateBrandWorkspaceSettings(brandId, { targetViewsGoal: parsed && parsed > 0 ? parsed : null }).subscribe({
+    const goalVal = parsed && parsed > 0 ? parsed : null;
+    if (this.workspaceType() === 'AGENCY') {
+      this.api.updateAgencySettings(brandId, { targetViewsGoal: goalVal }).subscribe({
+        next: (updatedAg) => {
+          this.savingGoal.set(false);
+          this.editingGoal.set(false);
+          this.currentAgency.set(updatedAg);
+          this.currentBrand.update(cur => cur ? { ...cur, targetViewsGoal: updatedAg.targetViewsGoal ?? null } : cur);
+          this.showToast(updatedAg.targetViewsGoal ? 'Agency view target updated!' : 'Agency view target cleared.');
+        },
+        error: (err) => {
+          this.savingGoal.set(false);
+          this.showToast(err?.error?.error || 'Could not update view goal.');
+        }
+      });
+      return;
+    }
+    this.api.updateBrandWorkspaceSettings(brandId, { targetViewsGoal: goalVal }).subscribe({
       next: (updated) => {
         this.savingGoal.set(false);
         this.editingGoal.set(false);
@@ -3404,7 +3692,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   loadDemoCampaign() {
     const brandId = this.selectedBrandId();
-    if (!brandId || this.demoBusy()) return;
+    if (!brandId || this.demoBusy() || this.workspaceType() === 'AGENCY') return;
     this.demoBusy.set(true);
     this.api.seedDemoCampaign(brandId).subscribe({
       next: (res) => {
@@ -3456,7 +3744,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     this.bulkImportBusy.set(true);
     this.bulkImportError.set('');
     this.bulkImportResult.set(null);
-    this.api.bulkImportDeliverables(brandId, payload).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.bulkImportAgencyDeliverables(brandId, payload)
+      : this.api.bulkImportDeliverables(brandId, payload);
+    req$.subscribe({
       next: (res) => {
         this.bulkImportBusy.set(false);
         this.bulkImportResult.set(res);
@@ -3516,7 +3807,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   private loadCampaignDetailById(campaignId: string) {
     this.inspectedCampaignId.set(campaignId);
-    this.api.getCampaignDetail(campaignId).subscribe({
+    this.api.getUnifiedCampaignDetail(campaignId).subscribe({
       next: (bundle) => this.inspectedCampaignBundle.set(bundle),
       error: (err) => {
         this.showToast(err?.error?.error || 'Could not load campaign.');
@@ -3553,6 +3844,39 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     this.campaignFormError.set('');
 
     const editing = this.editingCampaign();
+    if (this.workspaceType() === 'AGENCY') {
+      if (editing) {
+        this.api.updateAgencyCampaign(brandId, editing.id, payload).subscribe({
+          next: () => {
+            this.closeCampaignFormModal();
+            if (this.inspectedCampaignId() === editing.id) {
+              this.loadCampaignDetailById(editing.id);
+            }
+            this.selectBrand(brandId, true);
+            this.showToast('Agency campaign updated!');
+          },
+          error: (err) => {
+            this.campaignSaving.set(false);
+            this.campaignFormError.set(err?.error?.error || 'Could not update campaign.');
+          }
+        });
+        return;
+      }
+      this.api.createAgencyCampaign(brandId, payload).subscribe({
+        next: (created) => {
+          this.closeCampaignFormModal();
+          this.selectBrand(brandId, true);
+          if (created?.id) this.inspectCampaign(created.id);
+          this.showToast('Standalone agency campaign created!');
+        },
+        error: (err) => {
+          this.campaignSaving.set(false);
+          this.campaignFormError.set(err?.error?.error || 'Could not create campaign.');
+        }
+      });
+      return;
+    }
+
     if (editing) {
       this.api.updateCampaign(editing.id, payload).subscribe({
         next: (bundle) => {
@@ -3589,7 +3913,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   confirmDeleteCampaign(camp: Campaign | CampaignSummary) {
     const brandId = this.selectedBrandId();
     if (!brandId || !camp.id) return;
-    this.api.deleteCampaign(camp.id).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.deleteAgencyCampaign(brandId, camp.id)
+      : this.api.deleteCampaign(camp.id);
+    req$.subscribe({
       next: () => {
         this.campaignToDelete.set(null);
         if (this.selectedCampaignFilter().toLowerCase() === camp.name.toLowerCase()) {
@@ -3612,7 +3939,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   submitCampaignCreatorAssign(ev: { campaignId: string; payload: AssignCreatorPayload }) {
     if (this.campaignAssignBusy()) return;
     this.campaignAssignBusy.set(true);
-    this.api.assignCreatorToCampaign(ev.campaignId, ev.payload).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.assignCreatorToAgencyCampaign(this.selectedBrandId(), ev.campaignId, ev.payload)
+      : this.api.assignCreatorToCampaign(ev.campaignId, ev.payload);
+    req$.subscribe({
       next: () => {
         this.campaignAssignBusy.set(false);
         this.loadCampaignDetailById(ev.campaignId);
@@ -3627,7 +3957,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   }
 
   removeCampaignCreator(ev: { campaignId: string; creatorId: string }) {
-    this.api.removeCreatorFromCampaign(ev.campaignId, ev.creatorId).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.removeCreatorFromAgencyCampaign(this.selectedBrandId(), ev.campaignId, ev.creatorId)
+      : this.api.removeCreatorFromCampaign(ev.campaignId, ev.creatorId);
+    req$.subscribe({
       next: () => {
         this.loadCampaignDetailById(ev.campaignId);
         this.selectBrand(this.selectedBrandId(), true);
@@ -3644,7 +3977,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   private loadSharedReportsList(brandId: string) {
     this.shareLoading.set(true);
-    this.api.listSharedReports(brandId).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.listAgencySharedReports(brandId)
+      : this.api.listSharedReports(brandId);
+    req$.subscribe({
       next: (list) => {
         this.shareLoading.set(false);
         this.sharedReports.set(list);
@@ -3659,7 +3995,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     const brandId = this.selectedBrandId();
     if (!brandId || this.shareCreating()) return;
     this.shareCreating.set(true);
-    this.api.createSharedReport(brandId, payload).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.createAgencySharedReport(brandId, payload)
+      : this.api.createSharedReport(brandId, payload);
+    req$.subscribe({
       next: (created) => {
         this.shareCreating.set(false);
         this.sharedReports.update(cur => [created, ...cur]);
@@ -3678,12 +4017,278 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   revokeShareReport(reportId: string) {
     const brandId = this.selectedBrandId();
     if (!brandId) return;
-    this.api.revokeSharedReport(brandId, reportId).subscribe({
+    const req$ = this.workspaceType() === 'AGENCY'
+      ? this.api.revokeAgencySharedReport(brandId, reportId)
+      : this.api.revokeSharedReport(brandId, reportId);
+    req$.subscribe({
       next: () => {
         this.sharedReports.update(list => list.filter(r => r.id !== reportId));
         this.showToast('Shared report link revoked.');
       },
       error: (err) => this.showToast(err?.error?.error || 'Could not revoke report link.')
+    });
+  }
+
+  // ==================== SELF-SERVE SETUP & COLLABORATION HANDLERS ====================
+
+  submitSelfServeWorkspace() {
+    const name = this.selfSetupName().trim();
+    if (name.length < 2 || this.selfSetupBusy()) return;
+    this.selfSetupBusy.set(true);
+    this.selfSetupError.set('');
+    const req$: Observable<unknown> = this.workspaceType() === 'AGENCY'
+      ? this.api.createStandaloneAgency({ name })
+      : this.api.selfSetupBrand({ name });
+    req$.subscribe({
+      next: () => {
+        this.selfSetupBusy.set(false);
+        this.selfSetupName.set('');
+        this.loadBrands();
+        this.showToast(`Standalone ${this.workspaceType() === 'AGENCY' ? 'agency' : 'brand'} workspace created!`);
+      },
+      error: (err: any) => {
+        this.selfSetupBusy.set(false);
+        this.selfSetupError.set(err?.error?.error || 'Could not create workspace.');
+      }
+    });
+  }
+
+  copyWorkspaceCode(code: string) {
+    if (!code) return;
+    navigator.clipboard?.writeText(code);
+    this.showToast(`Workspace code ${code} copied to clipboard!`);
+  }
+
+  loadCollaborationState(wsType: 'BRAND' | 'AGENCY', wsId: string) {
+    if (!wsId) return;
+    this.api.listPartnerLinks(wsType, wsId).subscribe({
+      next: (bundle) => this.partnerLinks.set(bundle),
+      error: () => {}
+    });
+    this.api.listDeliverableShares(wsType, wsId).subscribe({
+      next: (shares) => this.deliverableShares.set(shares),
+      error: () => {}
+    });
+  }
+
+  openPartnerConnectModal() {
+    this.partnerError.set('');
+    this.showPartnerModal.set(true);
+    if (this.selectedBrandId()) {
+      this.loadCollaborationState(this.workspaceType(), this.selectedBrandId());
+    }
+  }
+
+  submitPartnerInvite(ev: InvitePartnerPayload) {
+    const wsId = this.selectedBrandId();
+    if (!wsId || this.partnerBusy()) return;
+    this.partnerBusy.set(true);
+    this.partnerError.set('');
+    this.api.invitePartner({
+      workspaceType: this.workspaceType(),
+      workspaceId: wsId,
+      partnerIdentifier: ev.partnerIdentifier,
+      scopeDescription: ev.scopeDescription
+    }).subscribe({
+      next: () => {
+        this.partnerBusy.set(false);
+        this.loadCollaborationState(this.workspaceType(), wsId);
+        this.showToast('Partner collaboration invite sent!');
+      },
+      error: (err) => {
+        this.partnerBusy.set(false);
+        this.partnerError.set(err?.error?.error || 'Could not send partner invite.');
+      }
+    });
+  }
+
+  acceptPartnerRequest(link: PartnerLinkRecord) {
+    this.partnerBusy.set(true);
+    this.partnerError.set('');
+    this.api.acceptPartnerLink(link.id).subscribe({
+      next: () => {
+        this.partnerBusy.set(false);
+        this.selectBrand(this.selectedBrandId(), true);
+        this.showToast(`Connected with ${link.partnerName}!`);
+      },
+      error: (err) => {
+        this.partnerBusy.set(false);
+        this.partnerError.set(err?.error?.error || 'Could not accept invitation.');
+      }
+    });
+  }
+
+  declinePartnerRequest(link: PartnerLinkRecord) {
+    this.partnerBusy.set(true);
+    this.partnerError.set('');
+    this.api.declinePartnerLink(link.id).subscribe({
+      next: () => {
+        this.partnerBusy.set(false);
+        this.loadCollaborationState(this.workspaceType(), this.selectedBrandId());
+        this.showToast('Invitation removed.');
+      },
+      error: (err) => {
+        this.partnerBusy.set(false);
+        this.partnerError.set(err?.error?.error || 'Could not decline invitation.');
+      }
+    });
+  }
+
+  disconnectPartner(link: PartnerLinkRecord) {
+    this.partnerBusy.set(true);
+    this.partnerError.set('');
+    this.api.disconnectPartnerLink(link.id).subscribe({
+      next: (res) => {
+        this.partnerBusy.set(false);
+        this.selectBrand(this.selectedBrandId(), true);
+        this.showToast(`Disconnected ${link.partnerName} (${res.revokedCampaignShares} campaign & ${res.revokedDeliverableShares} deliverable share(s) revoked).`);
+      },
+      error: (err) => {
+        this.partnerBusy.set(false);
+        this.partnerError.set(err?.error?.error || 'Could not disconnect partner.');
+      }
+    });
+  }
+
+  openDeliverableShareModal() {
+    this.deliverableShareError.set('');
+    this.showDeliverableShareModal.set(true);
+    if (this.selectedBrandId()) {
+      this.loadCollaborationState(this.workspaceType(), this.selectedBrandId());
+    }
+  }
+
+  submitDeliverableShare(ev: CreateDeliverableSharePayload) {
+    const wsId = this.selectedBrandId();
+    if (!wsId || this.deliverableShareBusy()) return;
+    this.deliverableShareBusy.set(true);
+    this.deliverableShareError.set('');
+    this.api.createDeliverableShares({
+      sourceOwnerType: this.workspaceType(),
+      sourceOwnerId: wsId,
+      targetId: ev.targetId,
+      shareScope: ev.shareScope,
+      creatorId: ev.creatorId,
+      deliverableIds: ev.deliverableIds,
+      includeSpend: ev.includeSpend,
+      quotedCost: ev.quotedCost
+    }).subscribe({
+      next: () => {
+        this.deliverableShareBusy.set(false);
+        this.loadCollaborationState(this.workspaceType(), wsId);
+        this.showToast('Deliverables shared live with partner!');
+      },
+      error: (err) => {
+        this.deliverableShareBusy.set(false);
+        this.deliverableShareError.set(err?.error?.error || 'Could not share deliverables.');
+      }
+    });
+  }
+
+  revokeDeliverableShare(share: DeliverableShareRecord) {
+    this.deliverableShareBusy.set(true);
+    this.api.revokeDeliverableShare(share.id).subscribe({
+      next: () => {
+        this.deliverableShareBusy.set(false);
+        this.loadCollaborationState(this.workspaceType(), this.selectedBrandId());
+        this.showToast('Deliverable share revoked.');
+      },
+      error: (err) => {
+        this.deliverableShareBusy.set(false);
+        this.deliverableShareError.set(err?.error?.error || 'Could not revoke share.');
+      }
+    });
+  }
+
+  tagIncomingShareToCampaign(ev: { shareId: string; targetCampaignId: string | null }) {
+    this.api.updateDeliverableShare(ev.shareId, { targetCampaignId: ev.targetCampaignId }).subscribe({
+      next: () => {
+        this.selectBrand(this.selectedBrandId(), true);
+        this.showToast(ev.targetCampaignId ? 'Shared deliverable tagged to campaign!' : 'Campaign tag cleared.');
+      },
+      error: (err) => this.showToast(err?.error?.error || 'Could not update campaign tag.')
+    });
+  }
+
+  openCampaignShareModal(camp: Campaign | CampaignSummary) {
+    this.campaignForShareModal.set(camp);
+    this.campaignShareMode.set('share');
+    this.campaignShareError.set('');
+    this.showCampaignShareModal.set(true);
+    this.api.listCampaignShares(camp.id).subscribe({
+      next: (list) => this.campaignSharesList.set(list),
+      error: () => this.campaignSharesList.set([])
+    });
+  }
+
+  openCampaignContributeModal(camp: Campaign | CampaignSummary) {
+    this.campaignForShareModal.set(camp);
+    this.campaignShareMode.set('contribute');
+    this.campaignShareError.set('');
+    this.showCampaignShareModal.set(true);
+  }
+
+  submitCampaignShare(ev: ShareCampaignPayload) {
+    this.campaignShareBusy.set(true);
+    this.campaignShareError.set('');
+    this.api.shareCampaign(ev.campaignId, { partnerId: ev.partnerId, includeSpend: ev.includeSpend }).subscribe({
+      next: () => {
+        this.campaignShareBusy.set(false);
+        this.api.listCampaignShares(ev.campaignId).subscribe({ next: (list) => this.campaignSharesList.set(list) });
+        if (this.inspectedCampaignId() === ev.campaignId) {
+          this.loadCampaignDetailById(ev.campaignId);
+        }
+        this.showToast('Campaign shared with partner!');
+      },
+      error: (err) => {
+        this.campaignShareBusy.set(false);
+        this.campaignShareError.set(err?.error?.error || 'Could not share campaign.');
+      }
+    });
+  }
+
+  revokeCampaignShare(ev: { campaignId: string; shareId: string }) {
+    this.campaignShareBusy.set(true);
+    this.api.revokeCampaignShare(ev.campaignId, ev.shareId).subscribe({
+      next: () => {
+        this.campaignShareBusy.set(false);
+        this.api.listCampaignShares(ev.campaignId).subscribe({ next: (list) => this.campaignSharesList.set(list) });
+        if (this.inspectedCampaignId() === ev.campaignId) {
+          this.loadCampaignDetailById(ev.campaignId);
+        }
+        this.showToast('Campaign share revoked.');
+      },
+      error: (err) => {
+        this.campaignShareBusy.set(false);
+        this.campaignShareError.set(err?.error?.error || 'Could not revoke campaign share.');
+      }
+    });
+  }
+
+  submitCampaignContribution(ev: ContributeCampaignPayload) {
+    const agencyId = this.selectedBrandId();
+    if (!agencyId) return;
+    this.campaignShareBusy.set(true);
+    this.campaignShareError.set('');
+    this.api.contributeToSharedCampaign(ev.campaignId, {
+      agencyId,
+      creatorId: ev.creatorId,
+      deliverableIds: ev.deliverableIds,
+      expectedReels: ev.expectedReels,
+      includeSpend: ev.includeSpend,
+      quotedCost: ev.quotedCost
+    }).subscribe({
+      next: () => {
+        this.campaignShareBusy.set(false);
+        this.showCampaignShareModal.set(false);
+        this.loadCampaignDetailById(ev.campaignId);
+        this.selectBrand(agencyId, true);
+        this.showToast('Creator & deliverables contributed to shared campaign!');
+      },
+      error: (err) => {
+        this.campaignShareBusy.set(false);
+        this.campaignShareError.set(err?.error?.error || 'Could not contribute to campaign.');
+      }
     });
   }
 

@@ -13,8 +13,11 @@ public class Creator {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private UUID brandId;
+
+    private String ownerType = "BRAND"; // BRAND, AGENCY
+    private UUID ownerId;
 
     private UUID agencyId;
     private String agencyName;
@@ -108,6 +111,17 @@ public class Creator {
     public void setId(UUID id) { this.id = id; }
     public UUID getBrandId() { return brandId; }
     public void setBrandId(UUID brandId) { this.brandId = brandId; }
+    public String getOwnerType() {
+        if (ownerType != null && !ownerType.isBlank()) return ownerType;
+        if (agencyId != null && brandId == null) return "AGENCY";
+        return "BRAND";
+    }
+    public void setOwnerType(String ownerType) { this.ownerType = ownerType; }
+    public UUID getOwnerId() {
+        if (ownerId != null) return ownerId;
+        return "AGENCY".equalsIgnoreCase(getOwnerType()) ? agencyId : brandId;
+    }
+    public void setOwnerId(UUID ownerId) { this.ownerId = ownerId; }
     public UUID getAgencyId() { return agencyId; }
     public void setAgencyId(UUID agencyId) { this.agencyId = agencyId; }
     public String getAgencyName() { return agencyName; }

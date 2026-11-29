@@ -2,8 +2,10 @@ package com.converge.service;
 
 import com.converge.entity.Agency;
 import com.converge.entity.Brand;
+import com.converge.entity.BrandAgencyLink;
 import com.converge.entity.User;
 import com.converge.repository.AgencyRepository;
+import com.converge.repository.BrandAgencyLinkRepository;
 import com.converge.repository.BrandRepository;
 import com.converge.repository.UserRepository;
 import com.converge.security.JwtService;
@@ -19,8 +21,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 
 @Service
@@ -32,6 +38,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final BrandRepository brandRepository;
     private final AgencyRepository agencyRepository;
+    private final BrandAgencyLinkRepository linkRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EmailService emailService;
@@ -52,6 +59,31 @@ public class AuthService {
                 userRepository,
                 brandRepository,
                 null,
+                null,
+                passwordEncoder,
+                jwtService,
+                emailService,
+                adminEmail,
+                googleClientId,
+                buildGoogleRestClient("https://oauth2.googleapis.com"),
+                buildGoogleRestClient("https://www.googleapis.com")
+        );
+    }
+
+    public AuthService(
+            UserRepository userRepository,
+            BrandRepository brandRepository,
+            AgencyRepository agencyRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            EmailService emailService,
+            String adminEmail,
+            String googleClientId) {
+        this(
+                userRepository,
+                brandRepository,
+                agencyRepository,
+                null,
                 passwordEncoder,
                 jwtService,
                 emailService,
@@ -67,6 +99,7 @@ public class AuthService {
             UserRepository userRepository,
             BrandRepository brandRepository,
             AgencyRepository agencyRepository,
+            BrandAgencyLinkRepository linkRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             EmailService emailService,
@@ -76,6 +109,7 @@ public class AuthService {
                 userRepository,
                 brandRepository,
                 agencyRepository,
+                linkRepository,
                 passwordEncoder,
                 jwtService,
                 emailService,
@@ -100,6 +134,7 @@ public class AuthService {
                 userRepository,
                 brandRepository,
                 null,
+                null,
                 passwordEncoder,
                 jwtService,
                 emailService,
@@ -114,6 +149,7 @@ public class AuthService {
             UserRepository userRepository,
             BrandRepository brandRepository,
             AgencyRepository agencyRepository,
+            BrandAgencyLinkRepository linkRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             EmailService emailService,
@@ -124,6 +160,7 @@ public class AuthService {
         this.userRepository = userRepository;
         this.brandRepository = brandRepository;
         this.agencyRepository = agencyRepository;
+        this.linkRepository = linkRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
@@ -143,14 +180,39 @@ public class AuthService {
                 .build();
     }
 
+    public static String normalizeAccountType(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String upper = raw.trim().toUpperCase(Locale.ROOT);
+        if ("AGENCY".equals(upper) || "AGENCY_MANAGER".equals(upper)) return "AGENCY";
+        if ("BRAND".equals(upper) || "BRAND_MANAGER".equals(upper)) return "BRAND";
+        throw new IllegalArgumentException("Account type must be BRAND or AGENCY.");
+    }
+
+    public static String accountTypeForRole(String role) {
+        if ("SYSTEM_ADMIN".equalsIgnoreCase(role)) return "ADMIN";
+        if ("AGENCY_MANAGER".equalsIgnoreCase(role)) return "AGENCY";
+        return "BRAND";
+    }
+
     public Map<String, Object> signup(String name, String email, String password) {
-        return signup(name, email, password, null);
+        return signup(name, email, password, null, null, null);
+    }
+
+    public Map<String, Object> signup(String name, String email, String password, String activationToken) {
+        return signup(name, email, password, activationToken, null, null);
     }
 
     @Transactional
-    public Map<String, Object> signup(String name, String email, String password, String activationToken) {
+    public Map<String, Object> signup(
+            String name,
+            String email,
+            String password,
+            String activationToken,
+            String accountTypeRaw,
+            String workspaceNameRaw) {
         String cleanName = name != null ? name.trim() : "";
-        String normalizedEmail = email != null ? email.trim().toLowerCase() : "";
+        String normalizedEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+        String cleanWorkspaceName = workspaceNameRaw != null ? workspaceNameRaw.trim() : "";
         if (cleanName.length() < 2 || cleanName.length() > 120) {
             throw new IllegalArgumentException("Name must be between 2 and 120 characters.");
         }
@@ -170,28 +232,92 @@ public class AuthService {
             throw new IllegalArgumentException("An account with this email already exists.");
         }
 
+        String requestedType = normalizeAccountType(accountTypeRaw);
         List<Brand> assignedBrands = brandRepository.findByManagerEmailIgnoreCase(normalizedEmail);
-        String providedToken = activationToken != null ? activationToken.trim() : "";
-        boolean verifiedByInviteToken = false;
+        List<Agency> assignedAgencies = agencyRepository != null
+                ? agencyRepository.findByContactEmailIgnoreCase(normalizedEmail)
+                : List.of();
 
-        if (!assignedBrands.isEmpty()) {
-            verifiedByInviteToken = matchesAnyBrandActivationToken(assignedBrands, providedToken);
-            if (!verifiedByInviteToken) {
-                throw new IllegalArgumentException("An invited workspace already exists for this email. Open the onboarding link from your welcome email or continue with Google Sign-In.");
+        // Determine final persona (default BRAND when omitted unless only an agency invite matches)
+        String resolvedType = requestedType;
+        if (resolvedType == null) {
+            if (!assignedAgencies.isEmpty() && assignedBrands.isEmpty()) {
+                resolvedType = "AGENCY";
+            } else {
+                resolvedType = "BRAND";
             }
         }
-        boolean verifiedByAgencyLink = hasActiveAgencyAssignment(normalizedEmail);
+
+        String providedToken = activationToken != null ? activationToken.trim() : "";
+        boolean verifiedByInviteToken = false;
+        boolean verifiedByPartnerInvite = matchesAnyPendingPartnerInvite(normalizedEmail, providedToken);
+
+        if ("BRAND".equals(resolvedType)) {
+            if (!assignedBrands.isEmpty()) {
+                verifiedByInviteToken = matchesAnyBrandActivationToken(assignedBrands, providedToken);
+                if (!verifiedByInviteToken) {
+                    throw new IllegalArgumentException("An invited brand workspace already exists for this email. Open the onboarding link from your welcome email or continue with Google Sign-In.");
+                }
+            } else if (!assignedAgencies.isEmpty()) {
+                throw new AccountTypeMismatchException(
+                        "An Agency workspace is already provisioned for this email. Switch to Agency signup to activate it.",
+                        "AGENCY",
+                        "BRAND"
+                );
+            }
+        } else {
+            if (!assignedAgencies.isEmpty()) {
+                boolean hasTokenGate = assignedAgencies.stream()
+                        .anyMatch(a -> a.getActivationToken() != null && !a.getActivationToken().isBlank());
+                if (hasTokenGate) {
+                    verifiedByInviteToken = matchesAnyAgencyActivationToken(assignedAgencies, providedToken);
+                    if (!verifiedByInviteToken) {
+                        throw new IllegalArgumentException("An invited agency workspace already exists for this email. Open the onboarding link from your welcome email or continue with Google Sign-In.");
+                    }
+                } else {
+                    verifiedByInviteToken = true;
+                }
+            } else if (!assignedBrands.isEmpty()) {
+                throw new AccountTypeMismatchException(
+                        "A Brand workspace is already provisioned for this email. Switch to Brand signup to activate it.",
+                        "BRAND",
+                        "AGENCY"
+                );
+            }
+        }
+
+        boolean selfServeWorkspace = !cleanWorkspaceName.isEmpty()
+                && (("BRAND".equals(resolvedType) && assignedBrands.isEmpty())
+                || ("AGENCY".equals(resolvedType) && assignedAgencies.isEmpty()));
+        if (selfServeWorkspace && (cleanWorkspaceName.length() < 2 || cleanWorkspaceName.length() > 120)) {
+            throw new IllegalArgumentException("Workspace name must be between 2 and 120 characters.");
+        }
 
         User user = new User();
         user.setName(cleanName);
         user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(password));
-        user.setRole("BRAND_MANAGER");
-        user.setVerified(verifiedByInviteToken || verifiedByAgencyLink);
+        user.setRole("AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER");
+        user.setVerified(verifiedByInviteToken || verifiedByPartnerInvite || selfServeWorkspace);
         user = userRepository.save(user);
 
-        if (verifiedByInviteToken) {
-            syncManagerBrands(user);
+        if ("BRAND".equals(resolvedType)) {
+            if (verifiedByInviteToken) {
+                syncManagerBrands(user);
+            } else if (selfServeWorkspace) {
+                Brand created = provisionSelfServeBrand(user, cleanWorkspaceName);
+                attachPendingPartnerLinksForBrand(user.getEmail(), created.getId());
+            }
+        } else {
+            if (!assignedAgencies.isEmpty()) {
+                syncManagerAgencies(user);
+                for (Agency ag : agencyRepository.findByContactEmailIgnoreCase(user.getEmail())) {
+                    attachPendingPartnerLinksForAgency(user.getEmail(), ag.getId());
+                }
+            } else if (selfServeWorkspace && agencyRepository != null) {
+                Agency created = provisionSelfServeAgency(user, cleanWorkspaceName);
+                attachPendingPartnerLinksForAgency(user.getEmail(), created.getId());
+            }
         }
 
         String token = jwtService.generateToken(user);
@@ -199,10 +325,16 @@ public class AuthService {
     }
 
     public Map<String, Object> login(String email, String password) {
-        String normalizedEmail = email != null ? email.trim().toLowerCase() : "";
+        return login(email, password, null);
+    }
+
+    @Transactional
+    public Map<String, Object> login(String email, String password, String accountTypeRaw) {
+        String normalizedEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
         if (normalizedEmail.isEmpty() || password == null || password.isEmpty()) {
             throw new IllegalArgumentException("Invalid email or password.");
         }
+        String requestedType = normalizeAccountType(accountTypeRaw);
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password."));
 
@@ -210,15 +342,32 @@ public class AuthService {
             throw new IllegalArgumentException("Invalid email or password.");
         }
 
+        enforceStrictAccountType(user, requestedType);
+
         if (!user.isVerified() && hasActiveAgencyAssignment(normalizedEmail)) {
             user.setVerified(true);
             user = userRepository.save(user);
         }
         if (user.isVerified()) {
-            syncManagerBrands(user);
+            syncUserWorkspacesAndLinks(user);
         }
         String token = jwtService.generateToken(user);
         return authResponse(user, token);
+    }
+
+    private void enforceStrictAccountType(User user, String requestedType) {
+        if (requestedType == null || "SYSTEM_ADMIN".equalsIgnoreCase(user.getRole())) {
+            return;
+        }
+        String registered = accountTypeForRole(user.getRole());
+        if (!registered.equalsIgnoreCase(requestedType)) {
+            String regLabel = "AGENCY".equalsIgnoreCase(registered) ? "Agency" : "Brand";
+            throw new AccountTypeMismatchException(
+                    "This email is registered as a " + regLabel + " account. Switch to " + regLabel + " login to continue.",
+                    registered,
+                    requestedType
+            );
+        }
     }
 
     private boolean hasActiveAgencyAssignment(String email) {
@@ -229,14 +378,39 @@ public class AuthService {
         return agencies != null && agencies.stream().anyMatch(a -> !"DRAFT".equalsIgnoreCase(a.getStatus()));
     }
 
-    @Transactional
+    private boolean matchesAnyPendingPartnerInvite(String email, String rawToken) {
+        if (linkRepository == null || email == null || email.isBlank()) return false;
+        List<BrandAgencyLink> pending = linkRepository.findByInvitedEmailIgnoreCaseAndStatus(email, "PENDING");
+        if (pending == null || pending.isEmpty()) return false;
+        if (rawToken == null || rawToken.isBlank()) return true;
+        String candidateHash = sha256Hex(rawToken.trim());
+        for (BrandAgencyLink l : pending) {
+            if (l.getInviteToken() == null || l.getInviteToken().isBlank() || l.getInviteToken().equals(candidateHash)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Map<String, Object> googleSignIn(String idToken, String accessToken) {
+        return googleSignIn(idToken, accessToken, null, null, null);
+    }
+
+    @Transactional
+    public Map<String, Object> googleSignIn(
+            String idToken,
+            String accessToken,
+            String accountTypeRaw,
+            String workspaceNameRaw,
+            String modeRaw) {
         if (googleClientId.isEmpty()) {
             throw new IllegalStateException("Google Sign-In is not configured on this server.");
         }
         if ((idToken == null || idToken.isBlank()) && (accessToken == null || accessToken.isBlank())) {
             throw new IllegalArgumentException("Google authentication token is required.");
         }
+        String requestedType = normalizeAccountType(accountTypeRaw);
+        String cleanWorkspaceName = workspaceNameRaw != null ? workspaceNameRaw.trim() : "";
         String email = null;
         String name = null;
         String googleId = null;
@@ -302,18 +476,20 @@ public class AuthService {
             throw new IllegalArgumentException("Google account identity could not be verified.");
         }
 
-        final String finalEmail = email.trim().toLowerCase();
+        final String finalEmail = email.trim().toLowerCase(Locale.ROOT);
         final String finalName = (name != null && !name.isBlank()) ? name.trim() : finalEmail.split("@")[0];
         final String finalGoogleId = googleId.trim();
 
-        User user = userRepository.findByEmailIgnoreCase(finalEmail).map(existing -> {
+        var existingOpt = userRepository.findByEmailIgnoreCase(finalEmail);
+        User user;
+        if (existingOpt.isPresent()) {
+            User existing = existingOpt.get();
+            enforceStrictAccountType(existing, requestedType);
             if (existing.getGoogleId() != null && !existing.getGoogleId().isBlank()) {
                 if (!existing.getGoogleId().equals(finalGoogleId)) {
                     throw new IllegalArgumentException("Google account mismatch for this email.");
                 }
             } else {
-                // If an unverified password signup existed for this email before the mailbox owner signed in via Google,
-                // invalidate the unverified password and bind the verified Google subject.
                 if (!existing.isVerified()) {
                     existing.setPasswordHash(null);
                     existing.setName(finalName);
@@ -321,20 +497,175 @@ public class AuthService {
                 existing.setGoogleId(finalGoogleId);
             }
             existing.setVerified(true);
-            return userRepository.save(existing);
-        }).orElseGet(() -> {
+            user = userRepository.save(existing);
+        } else {
+            String role;
+            if (finalEmail.equalsIgnoreCase(adminEmail)) {
+                role = "SYSTEM_ADMIN";
+            } else {
+                boolean hasAssignedBrands = !brandRepository.findByManagerEmailIgnoreCase(finalEmail).isEmpty();
+                boolean hasAssignedAgencies = agencyRepository != null && !agencyRepository.findByContactEmailIgnoreCase(finalEmail).isEmpty();
+                String resolvedType = requestedType;
+                if (resolvedType == null) {
+                    resolvedType = (hasAssignedAgencies && !hasAssignedBrands) ? "AGENCY" : "BRAND";
+                } else if ("BRAND".equals(resolvedType) && hasAssignedAgencies && !hasAssignedBrands) {
+                    throw new AccountTypeMismatchException(
+                            "An Agency workspace is already provisioned for this email. Switch to Agency login to continue.",
+                            "AGENCY",
+                            "BRAND"
+                    );
+                } else if ("AGENCY".equals(resolvedType) && hasAssignedBrands && !hasAssignedAgencies) {
+                    throw new AccountTypeMismatchException(
+                            "A Brand workspace is already provisioned for this email. Switch to Brand login to continue.",
+                            "BRAND",
+                            "AGENCY"
+                    );
+                }
+                role = "AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER";
+            }
             User created = new User();
             created.setEmail(finalEmail);
             created.setName(finalName);
             created.setGoogleId(finalGoogleId);
-            created.setRole(finalEmail.equalsIgnoreCase(adminEmail) ? "SYSTEM_ADMIN" : "BRAND_MANAGER");
+            created.setRole(role);
             created.setVerified(true);
-            return userRepository.save(created);
-        });
+            user = userRepository.save(created);
+        }
 
-        syncManagerBrands(user);
+        syncUserWorkspacesAndLinks(user);
+
+        // Self-serve workspace creation if workspaceName was provided during Google signup and no workspace exists yet
+        if (!cleanWorkspaceName.isEmpty() && cleanWorkspaceName.length() >= 2 && cleanWorkspaceName.length() <= 120) {
+            if ("BRAND_MANAGER".equalsIgnoreCase(user.getRole()) && !hasAnyBrandWorkspace(user)) {
+                Brand b = provisionSelfServeBrand(user, cleanWorkspaceName);
+                attachPendingPartnerLinksForBrand(user.getEmail(), b.getId());
+            } else if ("AGENCY_MANAGER".equalsIgnoreCase(user.getRole()) && agencyRepository != null && !hasAnyAgencyWorkspace(user)) {
+                Agency a = provisionSelfServeAgency(user, cleanWorkspaceName);
+                attachPendingPartnerLinksForAgency(user.getEmail(), a.getId());
+            }
+        }
+
         String token = jwtService.generateToken(user);
         return authResponse(user, token);
+    }
+
+    private void syncUserWorkspacesAndLinks(User user) {
+        if ("BRAND_MANAGER".equalsIgnoreCase(user.getRole())) {
+            syncManagerBrands(user);
+            for (Brand b : brandRepository.findByManagerEmailIgnoreCase(user.getEmail())) {
+                if (!"DRAFT".equalsIgnoreCase(b.getStatus())) {
+                    attachPendingPartnerLinksForBrand(user.getEmail(), b.getId());
+                }
+            }
+        } else if ("AGENCY_MANAGER".equalsIgnoreCase(user.getRole()) && agencyRepository != null) {
+            syncManagerAgencies(user);
+            for (Agency a : agencyRepository.findByContactEmailIgnoreCase(user.getEmail())) {
+                if (!"DRAFT".equalsIgnoreCase(a.getStatus())) {
+                    attachPendingPartnerLinksForAgency(user.getEmail(), a.getId());
+                }
+            }
+        }
+    }
+
+    private Brand provisionSelfServeBrand(User user, String brandName) {
+        Brand b = new Brand();
+        b.setCode(generateUniqueBrandCode());
+        b.setName(brandName);
+        String cleanSlug = brandName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        b.setSlug("@" + (cleanSlug.isEmpty() ? "brand" : cleanSlug));
+        b.setRegion("India");
+        b.setTier("Growth Tier");
+        b.setCurrency("INR");
+        b.setLocale("en-IN");
+        b.setStatus("ACTIVE");
+        b.setManagerId(user.getId());
+        b.setManagerName(user.getName());
+        b.setManagerEmail(user.getEmail());
+        b.setManagerRoleTitle("Brand Manager");
+        b.setCreatedAt(Instant.now());
+        b.setUpdatedAt(Instant.now());
+        return brandRepository.save(b);
+    }
+
+    private Agency provisionSelfServeAgency(User user, String agencyName) {
+        Agency a = new Agency();
+        a.setBrandId(null);
+        a.setCode(generateUniqueAgencyCode());
+        a.setName(agencyName);
+        String cleanSlug = agencyName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        String safeHandle = cleanSlug.isEmpty() ? "agency" : cleanSlug;
+        a.setSlug("@" + safeHandle);
+        a.setHandle("@" + safeHandle);
+        a.setMonogram(computeMonogram(agencyName));
+        a.setRoleBadge("Talent & Creator Agency");
+        a.setRegion("India");
+        a.setCurrency("INR");
+        a.setLocale("en-IN");
+        a.setManagerId(user.getId());
+        a.setContactName(user.getName());
+        a.setContactEmail(user.getEmail());
+        a.setStatus("ACTIVE");
+        a.setConnectedAt(Instant.now());
+        a.setCreatedAt(Instant.now());
+        a.setUpdatedAt(Instant.now());
+        return agencyRepository.save(a);
+    }
+
+    private void attachPendingPartnerLinksForBrand(String email, UUID brandId) {
+        if (linkRepository == null || email == null || brandId == null) return;
+        for (BrandAgencyLink link : linkRepository.findByInvitedEmailIgnoreCaseAndStatus(email, "PENDING")) {
+            if ("AGENCY".equalsIgnoreCase(link.getInitiatedByType()) && link.getBrandId() == null) {
+                link.setBrandId(brandId);
+                linkRepository.save(link);
+            }
+        }
+    }
+
+    private void attachPendingPartnerLinksForAgency(String email, UUID agencyId) {
+        if (linkRepository == null || email == null || agencyId == null) return;
+        for (BrandAgencyLink link : linkRepository.findByInvitedEmailIgnoreCaseAndStatus(email, "PENDING")) {
+            if ("BRAND".equalsIgnoreCase(link.getInitiatedByType()) && link.getAgencyId() == null) {
+                link.setAgencyId(agencyId);
+                linkRepository.save(link);
+            }
+        }
+    }
+
+    private boolean hasAnyBrandWorkspace(User user) {
+        return brandRepository.findByManagerEmailIgnoreCase(user.getEmail()).stream()
+                .anyMatch(b -> !"DRAFT".equalsIgnoreCase(b.getStatus()));
+    }
+
+    private boolean hasAnyAgencyWorkspace(User user) {
+        if (agencyRepository == null) return false;
+        return agencyRepository.findByContactEmailIgnoreCase(user.getEmail()).stream()
+                .anyMatch(a -> !"DRAFT".equalsIgnoreCase(a.getStatus()));
+    }
+
+    private String generateUniqueBrandCode() {
+        for (int i = 0; i < 20; i++) {
+            String code = "BRD-" + (10000 + ThreadLocalRandom.current().nextInt(90000));
+            if (brandRepository.findByCodeIgnoreCase(code).isEmpty()) return code;
+        }
+        return "BRD-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
+    }
+
+    private String generateUniqueAgencyCode() {
+        for (int i = 0; i < 20; i++) {
+            String code = "AGY-" + (10000 + ThreadLocalRandom.current().nextInt(90000));
+            if (agencyRepository.findByCodeIgnoreCase(code).isEmpty()) return code;
+        }
+        return "AGY-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
+    }
+
+    private static String computeMonogram(String name) {
+        if (name == null || name.isBlank()) return "AG";
+        String[] parts = name.trim().split("\\s+");
+        if (parts.length >= 2) {
+            return ("" + parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase(Locale.ROOT);
+        }
+        String clean = name.trim().replaceAll("[^A-Za-z0-9]", "");
+        return clean.length() >= 2 ? clean.substring(0, 2).toUpperCase(Locale.ROOT) : clean.toUpperCase(Locale.ROOT);
     }
 
     private static boolean isGoogleEmailVerified(Object val) {
@@ -352,6 +683,22 @@ public class AuthService {
         byte[] candidateBytes = candidateHash.getBytes(StandardCharsets.UTF_8);
         for (Brand b : brands) {
             String storedHash = b.getActivationToken();
+            if (storedHash != null && !storedHash.isBlank()
+                    && MessageDigest.isEqual(storedHash.getBytes(StandardCharsets.UTF_8), candidateBytes)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesAnyAgencyActivationToken(List<Agency> agencies, String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return false;
+        }
+        String candidateHash = sha256Hex(rawToken.trim());
+        byte[] candidateBytes = candidateHash.getBytes(StandardCharsets.UTF_8);
+        for (Agency a : agencies) {
+            String storedHash = a.getActivationToken();
             if (storedHash != null && !storedHash.isBlank()
                     && MessageDigest.isEqual(storedHash.getBytes(StandardCharsets.UTF_8), candidateBytes)) {
                 return true;
@@ -396,6 +743,29 @@ public class AuthService {
         });
     }
 
+    private void syncManagerAgencies(User user) {
+        if (agencyRepository == null) return;
+        agencyRepository.findByContactEmailIgnoreCase(user.getEmail()).forEach(agency -> {
+            boolean dirty = false;
+            if (!user.getId().equals(agency.getManagerId())) {
+                agency.setManagerId(user.getId());
+                dirty = true;
+            }
+            if (agency.getActivationToken() != null) {
+                agency.setActivationToken(null);
+                dirty = true;
+            }
+            if ("PENDING".equalsIgnoreCase(agency.getStatus()) || "CONNECTED".equalsIgnoreCase(agency.getStatus())) {
+                agency.setStatus("ACTIVE");
+                dirty = true;
+            }
+            if (dirty) {
+                agency.setUpdatedAt(Instant.now());
+                agencyRepository.save(agency);
+            }
+        });
+    }
+
     public void forgotPassword(String email) {
         if (email == null || email.isBlank()) {
             return;
@@ -414,16 +784,21 @@ public class AuthService {
         return false;
     }
 
+    public Map<String, Object> userSummary(User user) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", user.getId().toString());
+        map.put("name", user.getName());
+        map.put("email", user.getEmail());
+        map.put("role", user.getRole());
+        map.put("accountType", accountTypeForRole(user.getRole()));
+        map.put("verified", user.isVerified());
+        return map;
+    }
+
     public Map<String, Object> authResponse(User user, String token) {
         return Map.of(
                 "token", token,
-                "user", Map.of(
-                        "id", user.getId().toString(),
-                        "name", user.getName(),
-                        "email", user.getEmail(),
-                        "role", user.getRole(),
-                        "verified", user.isVerified()
-                )
+                "user", userSummary(user)
         );
     }
 }

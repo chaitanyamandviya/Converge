@@ -45,6 +45,11 @@ public class BrandController {
         return ResponseEntity.ok(brandService.provisionBrand(payload, brandService.resolveActor(auth, "Admin")));
     }
 
+    @PostMapping("/self-setup")
+    public Brand selfSetup(@RequestBody Map<String, String> payload, Authentication auth) {
+        return brandService.selfProvisionBrand(payload, auth);
+    }
+
     @GetMapping("/{id}")
     public Map<String, Object> overview(@PathVariable UUID id, Authentication auth) {
         brandService.requireBrandAccess(id, auth);

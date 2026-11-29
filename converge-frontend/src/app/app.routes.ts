@@ -1,25 +1,79 @@
 import { Routes } from '@angular/router';
-import { LandingComponent } from './pages/landing.component';
-import { AuthComponent } from './pages/auth.component';
-import { LegalComponent } from './pages/legal.component';
-import { AdminOnboardingComponent } from './pages/admin-onboarding.component';
-import { AdminBrandDetailsComponent } from './pages/admin-brand-details.component';
-import { WorkspaceComponent } from './pages/workspace.component';
-import { PublicReportComponent } from './pages/public-report.component';
 import { adminGuard, dashboardExitGuard, guestGuard, workspaceGuard } from './services/auth.guard';
 
 export const routes: Routes = [
-  { path: '', component: LandingComponent },
-  { path: 'auth', component: AuthComponent, canActivate: [guestGuard] },
+  {
+    path: '',
+    loadComponent: () => import('./pages/landing.component').then(m => m.LandingComponent)
+  },
+  {
+    path: 'auth',
+    loadComponent: () => import('./pages/auth.component').then(m => m.AuthComponent),
+    canActivate: [guestGuard]
+  },
   { path: 'login', redirectTo: 'auth', pathMatch: 'full' },
   { path: 'signup', redirectTo: 'auth', pathMatch: 'full' },
-  { path: 'legal', component: LegalComponent },
-  { path: 'privacy', redirectTo: 'legal', pathMatch: 'full' },
-  { path: 'terms', redirectTo: 'legal', pathMatch: 'full' },
-  { path: 'report/:token', component: PublicReportComponent },
-  { path: 'admin', component: AdminOnboardingComponent, canActivate: [adminGuard], canDeactivate: [dashboardExitGuard] },
-  { path: 'admin/brands', component: AdminOnboardingComponent, canActivate: [adminGuard], canDeactivate: [dashboardExitGuard] },
-  { path: 'admin/brands/:id', component: AdminBrandDetailsComponent, canActivate: [adminGuard], canDeactivate: [dashboardExitGuard] },
-  { path: 'workspace', component: WorkspaceComponent, canActivate: [workspaceGuard], canDeactivate: [dashboardExitGuard] },
-  { path: '**', redirectTo: '' }
+  {
+    path: 'privacy',
+    loadComponent: () => import('./pages/legal.component').then(m => m.LegalComponent),
+    data: { legalTab: 'privacy' }
+  },
+  {
+    path: 'terms',
+    loadComponent: () => import('./pages/legal.component').then(m => m.LegalComponent),
+    data: { legalTab: 'terms' }
+  },
+  {
+    path: 'legal',
+    loadComponent: () => import('./pages/legal.component').then(m => m.LegalComponent)
+  },
+  {
+    path: 'report/:token',
+    loadComponent: () => import('./pages/public-report.component').then(m => m.PublicReportComponent)
+  },
+  {
+    path: 'admin',
+    loadComponent: () => import('./pages/admin-onboarding.component').then(m => m.AdminOnboardingComponent),
+    canActivate: [adminGuard],
+    canDeactivate: [dashboardExitGuard]
+  },
+  {
+    path: 'admin/brands',
+    loadComponent: () => import('./pages/admin-onboarding.component').then(m => m.AdminOnboardingComponent),
+    canActivate: [adminGuard],
+    canDeactivate: [dashboardExitGuard]
+  },
+  {
+    path: 'admin/brands/:id',
+    loadComponent: () => import('./pages/admin-brand-details.component').then(m => m.AdminBrandDetailsComponent),
+    canActivate: [adminGuard],
+    canDeactivate: [dashboardExitGuard]
+  },
+  {
+    path: 'admin/agencies',
+    loadComponent: () => import('./pages/admin-onboarding.component').then(m => m.AdminOnboardingComponent),
+    canActivate: [adminGuard],
+    canDeactivate: [dashboardExitGuard]
+  },
+  {
+    path: 'admin/agencies/:id',
+    loadComponent: () => import('./pages/admin-agency-details.component').then(m => m.AdminAgencyDetailsComponent),
+    canActivate: [adminGuard],
+    canDeactivate: [dashboardExitGuard]
+  },
+  {
+    path: 'workspace',
+    loadComponent: () => import('./pages/workspace.component').then(m => m.WorkspaceComponent),
+    canActivate: [workspaceGuard],
+    canDeactivate: [dashboardExitGuard]
+  },
+  { path: 'agency', redirectTo: 'workspace', pathMatch: 'full' },
+  {
+    path: '404',
+    loadComponent: () => import('./pages/not-found.component').then(m => m.NotFoundComponent)
+  },
+  {
+    path: '**',
+    loadComponent: () => import('./pages/not-found.component').then(m => m.NotFoundComponent)
+  }
 ];
