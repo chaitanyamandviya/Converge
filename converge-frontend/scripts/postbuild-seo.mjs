@@ -1,16 +1,22 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const browserDir = resolve(process.cwd(), 'dist/converge-frontend/browser');
-const prerendered404 = resolve(browserDir, '404/index.html');
-const root404 = resolve(browserDir, '404.html');
 
-if (existsSync(prerendered404)) {
-  copyFileSync(prerendered404, root404);
-  console.log('[postbuild-seo] Published Cloudflare Pages 404.html from /404/index.html');
-} else {
-  console.warn('[postbuild-seo] Warning: dist/converge-frontend/browser/404/index.html not found.');
+// Flatten Angular's <route>/index.html directories to <route>.html so Cloudflare Pages
+// serves /auth, /privacy, /terms, and /404 directly with HTTP 200 (or 404 for 404.html)
+// without a 308 trailing-slash redirect that would conflict with canonical URLs.
+const flattenRoutes = ['auth', 'privacy', 'terms', 'legal', '404'];
+for (const route of flattenRoutes) {
+  const dirPath = resolve(browserDir, route);
+  const nestedIndex = resolve(dirPath, 'index.html');
+  const flatHtml = resolve(browserDir, `${route}.html`);
+  if (existsSync(nestedIndex)) {
+    copyFileSync(nestedIndex, flatHtml);
+    rmSync(dirPath, { recursive: true, force: true });
+    console.log(`[postbuild-seo] Flattened /${route}/index.html -> ${route}.html`);
+  }
 }
 
 // Compute exact SHA-256 CSP hashes for Angular SSR / Beasties inline executable scripts
@@ -18,10 +24,10 @@ if (existsSync(prerendered404)) {
 const htmlFiles = [
   'index.html',
   'index.csr.html',
-  'auth/index.html',
-  'privacy/index.html',
-  'terms/index.html',
-  'legal/index.html',
+  'auth.html',
+  'privacy.html',
+  'terms.html',
+  'legal.html',
   '404.html'
 ];
 
@@ -58,9 +64,9 @@ if (existsSync(headersPath) && inlineScriptHashes.size > 0) {
 const requiredFiles = [
   'index.html',
   'index.csr.html',
-  'auth/index.html',
-  'privacy/index.html',
-  'terms/index.html',
+  'auth.html',
+  'privacy.html',
+  'terms.html',
   '404.html',
   'robots.txt',
   'sitemap.xml',
