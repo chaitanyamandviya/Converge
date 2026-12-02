@@ -3,12 +3,14 @@
 /signup  /auth?mode=signup 301
 /agency  /workspace 301
 
-# Android Web Share Target: serve the client-rendered shell for incoming Instagram shares.
-/share-target /index.csr.html 200
+# Client-rendered routes use the extensionless shell path so Cloudflare Pages keeps the
+# requested URL and query string instead of issuing a clean-URL redirect to /index.csr.
+/share-target  /index.csr 200
+/onboarding   /index.csr 200
 
 # Client-rendered authenticated/token SPA routes
-/workspace/* /index.csr.html 200
-/workspace   /index.csr.html 200
-/admin/*     /index.csr.html 200
-/admin       /index.csr.html 200
-/report/*    /index.csr.html 200
+/workspace/* /index.csr 200
+/workspace   /index.csr 200
+/admin/*     /index.csr 200
+/admin       /index.csr 200
+/report/*    /index.csr 200
