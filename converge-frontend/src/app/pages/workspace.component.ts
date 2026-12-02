@@ -1510,6 +1510,28 @@ interface SearchHit {
                     </div>
 
                     <!-- 4 Quiet Metric Tiles (Null renders strictly as —) -->
+                    @if (d.syncState === 'QUEUED' || d.syncState === 'SYNCING') {
+                      <div class="flex items-start gap-3 rounded-[8px] border border-cv-accent/25 bg-cv-accent/5 px-4 py-3.5" role="status">
+                        <svg lucideRefreshCw [size]="15" [strokeWidth]="1.8" class="mt-0.5 shrink-0 text-cv-accent animate-spin"></svg>
+                        <div class="min-w-0">
+                          <p class="text-[13px] font-medium">Fetching {{ d.platform === 'INSTAGRAM' ? 'Instagram' : 'YouTube' }} details</p>
+                          <p class="text-[12px] km-muted mt-0.5">Available views, likes, comments, and post details will appear here when the platform responds. This page checks for the update automatically.</p>
+                        </div>
+                      </div>
+                    } @else if (d.syncErrorDetail) {
+                      <div class="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-cv-gold/30 bg-cv-gold/5 px-4 py-3.5" role="status">
+                        <div class="min-w-0">
+                          <p class="text-[13px] font-medium">{{ d.platform === 'INSTAGRAM' ? 'Instagram' : 'YouTube' }} details aren’t available yet</p>
+                          <p class="text-[12px] km-muted mt-0.5">{{ d.syncErrorDetail }}</p>
+                        </div>
+                        @if (d.syncErrorCode === 'IG_HANDLE_REQUIRED' && d.creator?.id && d.canWrite) {
+                          <button type="button" (click)="openCreator(d.creator.id)" class="h-8 px-3 rounded-[7px] border km-border-med text-[12px] font-medium cursor-pointer km-row-btn shrink-0">Link Instagram handle</button>
+                        } @else if (d.canWrite) {
+                          <button type="button" [disabled]="busy()" (click)="syncDeliverable(d.id)" class="h-8 px-3 rounded-[7px] border km-border-med text-[12px] font-medium cursor-pointer km-row-btn shrink-0 disabled:opacity-50">Try again</button>
+                        }
+                      </div>
+                    }
+
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
                       <div class="p-4 rounded-[8px] km-tile">
                         <div class="text-[12px] km-muted">Views</div>
@@ -2159,6 +2181,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   readonly requestsData = signal<V2RequestsEnvelope | null>(null);
   readonly exitCtrl = new DashboardExitController();
   readonly showSignOutConfirm = signal(false);
+  private deliverablePollTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
@@ -2306,6 +2329,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   ngOnDestroy(): void {
     this.exitCtrl.destroy();
+    this.stopDeliverablePolling();
   }
 
   @HostListener('window:converge-open-shared-reels', ['$event'])
@@ -2674,6 +2698,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   }
 
   openCreator(creatorId: string, recordHistory = true): void {
+    this.stopDeliverablePolling();
     const wsId = this.bootstrap()?.workspace?.id;
     if (!wsId) return;
     if (recordHistory) this.recordWorkspaceHistory('creator-detail', creatorId);
@@ -2703,6 +2728,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   }
 
   openDeliverable(delivId: string, recordHistory = true): void {
+    this.stopDeliverablePolling();
     const wsId = this.bootstrap()?.workspace?.id;
     if (!wsId) return;
     if (recordHistory) this.recordWorkspaceHistory('deliverable-detail', delivId);
@@ -2711,6 +2737,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
       this.deliverableDetail.set(cached);
       this.view.set('deliverable-detail');
       this.revalidating.set(true);
+      this.watchDeliverableSync(cached.id, cached.syncState);
     } else {
       this.stageLoading.set(true);
     }
@@ -2720,6 +2747,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
         this.view.set('deliverable-detail');
         this.stageLoading.set(false);
         this.revalidating.set(false);
+        this.watchDeliverableSync(detail.id, detail.syncState);
       },
       error: err => {
         this.stageLoading.set(false);
@@ -2727,6 +2755,38 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
         this.errorToast.set(this.errMsg(err, 'Could not open deliverable.'));
       }
     });
+  }
+
+  private watchDeliverableSync(deliverableId: string, syncState?: string): void {
+    this.stopDeliverablePolling();
+    if (!['QUEUED', 'SYNCING'].includes((syncState || '').toUpperCase())) return;
+    let attempts = 0;
+    const maxAttempts = 20;
+    const scheduleNext = () => {
+      if (attempts >= maxAttempts) return;
+      this.deliverablePollTimer = setTimeout(() => {
+        this.deliverablePollTimer = null;
+        if (this.view() !== 'deliverable-detail' || this.deliverableDetail()?.id !== deliverableId) return;
+        const workspaceId = this.bootstrap()?.workspace?.id;
+        if (!workspaceId) return;
+        attempts++;
+        this.api.getDeliverableDetail(workspaceId, deliverableId).subscribe({
+          next: detail => {
+            if (this.view() !== 'deliverable-detail' || this.deliverableDetail()?.id !== deliverableId) return;
+            this.deliverableDetail.set(detail);
+            if (['QUEUED', 'SYNCING'].includes((detail.syncState || '').toUpperCase())) scheduleNext();
+          }
+        });
+      }, 4000);
+    };
+    scheduleNext();
+  }
+
+  private stopDeliverablePolling(): void {
+    if (this.deliverablePollTimer !== null) {
+      clearTimeout(this.deliverablePollTimer);
+      this.deliverablePollTimer = null;
+    }
   }
 
   navigateBreadcrumbParent(): void {
@@ -3384,6 +3444,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
         this.busy.set(false);
         this.deliverableDetail.set(detail);
         this.noticeToast.set('Refresh queued.');
+        this.watchDeliverableSync(detail.id, detail.syncState);
       },
       error: err => {
         this.busy.set(false);
