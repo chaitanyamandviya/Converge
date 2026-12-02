@@ -961,8 +961,11 @@ public class V2WorkspaceService {
 
         for (Object rawRow : rows) {
             if (!(rawRow instanceof Map<?, ?> rawMap)) throw new IllegalArgumentException("One of the selected Reel rows is invalid.");
-            Map<String, Object> row = rawMap.entrySet().stream()
-                    .collect(Collectors.toMap(e -> String.valueOf(e.getKey()), Map.Entry::getValue, (a, b) -> b, LinkedHashMap::new));
+            // Optional import fields (creatorId, handle, etc.) are intentionally sent as
+            // null by the client. Collectors.toMap rejects null values, which caused a
+            // server error before this row could be validated or imported.
+            Map<String, Object> row = new LinkedHashMap<>();
+            rawMap.forEach((key, value) -> row.put(String.valueOf(key), value));
             String url = str(row.get("url"));
             PlatformIngestionAdapter.ParsedPostUrl parsed = igAdapter.parseUrl(url);
             if (parsed == null || !"IG_REEL".equals(parsed.contentType())) {
