@@ -41,7 +41,7 @@ import { enqueueSharedReels, extractInstagramShareItems } from '../utils/reel-sh
           }
           @if (captured()) {
             <div class="rounded-[7px] bg-cv-control px-3.5 py-3 text-[12px] text-cv-ink-muted leading-relaxed">
-              Links are saved on this device until you import or clear them. Converge keeps the creator handle if Instagram includes it. A standard Reel link usually contains only a shortcode, so Converge may still need the creator's handle to fetch the Reel details.
+              Links are saved on this device until you import or clear them. Instagram often shares a Reel code without the creator name. During review, match it to a creator already in your workspace—no handle copy needed. Only a new creator needs a public @handle.
             </div>
           }
           <div class="flex flex-wrap items-center gap-2.5">

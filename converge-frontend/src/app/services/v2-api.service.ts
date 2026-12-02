@@ -98,6 +98,7 @@ export interface V2InstagramReelPreview {
   url: string;
   valid: boolean;
   error?: string;
+  requiresCreatorMatch?: boolean;
   handle?: string;
   title?: string;
   caption?: string;
@@ -455,7 +456,7 @@ export class V2ApiService {
     return this.http.get<V2CreatorPost[]>(`${this.base}/workspaces/${workspaceId}/creators/${creatorId}/posts`, { params });
   }
 
-  previewInstagramReels(workspaceId: string, items: { url: string; handle?: string }[]): Observable<V2InstagramReelPreview[]> {
+  previewInstagramReels(workspaceId: string, items: { url: string; handle?: string; creatorId?: string }[]): Observable<V2InstagramReelPreview[]> {
     return this.http.post<V2InstagramReelPreview[]>(`${this.base}/workspaces/${workspaceId}/instagram/reels/preview`, { items });
   }
 

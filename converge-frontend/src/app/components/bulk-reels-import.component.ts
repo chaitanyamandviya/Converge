@@ -8,6 +8,7 @@ import { clearSharedReelQueue, readSharedReelItems, removeSharedReels } from '..
 interface ReelReviewRow extends V2InstagramReelPreview {
   selected: boolean;
   displayName: string;
+  selectedCreatorId?: string;
 }
 
 @Component({
@@ -196,6 +197,25 @@ interface ReelReviewRow extends V2InstagramReelPreview {
                     </div>
                   } @else {
                     <p class="text-[12px] text-cv-danger-ink">{{ row.error }}</p>
+                    @if (row.requiresCreatorMatch) {
+                      <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end rounded-[8px] bg-cv-control/60 p-3">
+                        <label class="block space-y-1.5">
+                          <span class="text-[11.5px] font-medium">Match to an existing creator</span>
+                          <select [ngModel]="row.selectedCreatorId || ''" (ngModelChange)="setResolutionCreator(row.index, $event)"
+                            class="w-full h-9 rounded-[7px] border km-input px-2.5 text-[12px]" [disabled]="loadingPreview() || saving()">
+                            <option value="">Choose a creator</option>
+                            @for (creator of creators; track creator.id) {
+                              <option [value]="creator.id">{{ creator.displayName }}{{ creator.categoryName ? ' · ' + creator.categoryName : '' }}</option>
+                            }
+                          </select>
+                          <span class="block text-[11px] km-muted">This uses the Instagram handle already saved on that creator.</span>
+                        </label>
+                        <button type="button" (click)="retryWithCreator(row)" [disabled]="!row.selectedCreatorId || loadingPreview() || saving()"
+                          class="h-9 px-3 rounded-[7px] text-[12px] font-medium km-primary-btn cursor-pointer disabled:opacity-45">
+                          {{ loadingPreview() ? 'Checking…' : 'Retry lookup' }}
+                        </button>
+                      </div>
+                    }
                   }
                 </div>
               </article>
@@ -253,7 +273,7 @@ export class BulkReelsImportComponent implements OnInit {
     const withCreator = capturedItems.filter(item => item.handle).length;
     this.successMessage.set(withCreator
       ? `${captured.length} shared Reel link${captured.length === 1 ? '' : 's'} are ready; creator details were carried over for ${withCreator}. Check the links to continue.`
-      : `${captured.length} Reel link${captured.length === 1 ? '' : 's'} received. Instagram shared the link without its creator handle; add the handle if Meta cannot identify the post.`);
+      : `${captured.length} Reel link${captured.length === 1 ? '' : 's'} received. Match each one to an existing creator during review; only new creators need a public @handle.`);
   }
 
   preview(): void {
@@ -327,6 +347,37 @@ export class BulkReelsImportComponent implements OnInit {
   setSelected(index: number, selected: boolean): void {
     this.reviewRows.update(rows => rows.map(row => row.index === index ? { ...row, selected } : row));
     this.recount();
+  }
+
+  setResolutionCreator(index: number, creatorId: string): void {
+    this.reviewRows.update(rows => rows.map(row => row.index === index ? { ...row, selectedCreatorId: creatorId || undefined } : row));
+  }
+
+  retryWithCreator(row: ReelReviewRow): void {
+    if (!row.selectedCreatorId || this.loadingPreview()) return;
+    this.errorMessage.set('');
+    this.loadingPreview.set(true);
+    this.api.previewInstagramReels(this.workspaceId, [{ url: row.url, creatorId: row.selectedCreatorId }]).subscribe({
+      next: result => {
+        const resolved = result[0];
+        this.reviewRows.update(rows => rows.map(current => current.index === row.index
+          ? {
+              ...current,
+              ...resolved,
+              index: current.index,
+              selected: !!resolved?.valid && !resolved?.alreadyTracked,
+              selectedCreatorId: current.selectedCreatorId,
+              displayName: resolved?.creatorName || resolved?.profileName || (resolved?.handle ? this.titleCaseHandle(resolved.handle) : current.displayName)
+            }
+          : current));
+        this.loadingPreview.set(false);
+        this.recount();
+      },
+      error: err => {
+        this.loadingPreview.set(false);
+        this.errorMessage.set(this.apiError(err, 'Could not check this Reel with the selected creator.'));
+      }
+    });
   }
 
   setCreator(index: number, creatorId: string): void {

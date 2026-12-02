@@ -850,10 +850,15 @@ public class V2WorkspaceService {
         Map<UUID, V2Creator> creatorById = creators.stream().collect(Collectors.toMap(V2Creator::getId, c -> c));
         List<UUID> creatorIds = creators.stream().map(V2Creator::getId).toList();
         Map<String, V2Creator> creatorByHandle = new HashMap<>();
+        Map<UUID, String> instagramHandleByCreatorId = new HashMap<>();
         if (!creatorIds.isEmpty()) {
             for (V2CreatorSocialAccount account : socialAccountRepo.findByCreatorIdIn(creatorIds)) {
                 if ("INSTAGRAM".equalsIgnoreCase(account.getPlatform())) {
-                    creatorByHandle.putIfAbsent(cleanInstagramHandle(account.getHandle()), creatorById.get(account.getCreatorId()));
+                    String normalizedHandle = cleanInstagramHandle(account.getHandle());
+                    if (normalizedHandle != null && !normalizedHandle.isBlank()) {
+                        creatorByHandle.putIfAbsent(normalizedHandle, creatorById.get(account.getCreatorId()));
+                        instagramHandleByCreatorId.putIfAbsent(account.getCreatorId(), normalizedHandle);
+                    }
                 }
             }
         }
@@ -872,6 +877,7 @@ public class V2WorkspaceService {
                     : Map.of();
             String url = str(row.get("url"));
             String suppliedHandle = str(row.get("handle"));
+            UUID requestedCreatorId = parseUuid(row.get("creatorId"));
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("index", index);
             result.put("url", url);
@@ -889,9 +895,23 @@ public class V2WorkspaceService {
                     previews.add(result);
                     continue;
                 }
+                if (!str(row.get("creatorId")).isBlank() && requestedCreatorId == null) {
+                    throw new IllegalArgumentException("Choose a valid creator from this workspace.");
+                }
+                V2Creator requestedCreator = requestedCreatorId == null ? null : creatorById.get(requestedCreatorId);
+                if (requestedCreatorId != null && requestedCreator == null) {
+                    throw new IllegalArgumentException("Choose a valid creator from this workspace.");
+                }
                 String handle = suppliedHandle.isBlank() ? parsed.optionalHandle() : cleanInstagramHandle(suppliedHandle);
+                if ((handle == null || handle.isBlank()) && requestedCreatorId != null) {
+                    handle = instagramHandleByCreatorId.get(requestedCreatorId);
+                    if (handle == null || handle.isBlank()) {
+                        throw new IllegalArgumentException("This creator has no Instagram handle saved. Add their public Instagram account in creator settings, then retry.");
+                    }
+                }
                 if (handle == null || handle.isBlank()) {
-                    throw new IllegalArgumentException("Instagram shared a Reel URL without its creator handle. A Reel shortcode does not identify the author; add the creator's public @handle on this line so Meta can fetch the post details.");
+                    result.put("requiresCreatorMatch", true);
+                    throw new IllegalArgumentException("Instagram shared a Reel URL without its creator handle. Select the matching creator already in your workspace to look it up, or add the public @handle if this is a new creator.");
                 }
                 if (!handle.matches("(?i)[a-z0-9._]{1,30}")) {
                     throw new IllegalArgumentException("Enter a valid Instagram handle.");
