@@ -3,6 +3,9 @@
 /signup  /auth?mode=signup 301
 /agency  /workspace 301
 
+# Android Web Share Target: serve the client-rendered shell for incoming Instagram shares.
+/share-target /index.csr.html 200
+
 # Client-rendered authenticated/token SPA routes
 /workspace/* /index.csr.html 200
 /workspace   /index.csr.html 200
