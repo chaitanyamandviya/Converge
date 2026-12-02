@@ -24,10 +24,10 @@ import { safeExternalUrl } from '../utils/url-safety';
           </button>
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2 py-0.5 rounded-[3px] bg-[#5738af] text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide">{{ reel.mediaType || 'REELS' }}</span>
+              <span class="px-2 py-0.5 rounded-[3px] bg-cv-accent text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide">{{ reel.mediaType || 'REELS' }}</span>
               <span
                 class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wide"
-                [ngClass]="reel.status === 'VERIFIED' ? 'bg-[#007656] text-[#fff6e8]' : (reel.status === 'LIVE_PREVIEW' ? 'bg-cv-well border border-cv-border text-[#f54e26]' : 'bg-[#fabf29] text-[#111111]')">
+                [ngClass]="reel.status === 'VERIFIED' ? 'bg-cv-green text-[#fff6e8]' : (reel.status === 'LIVE_PREVIEW' ? 'bg-cv-well border border-cv-border text-cv-accent' : 'bg-[#fabf29] text-[#111111]')">
                 {{ reel.status }}
               </span>
               @if (reel.publishedAt) {
@@ -45,7 +45,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                 type="button"
                 (click)="trackLiveReel.emit(reel)"
                 [disabled]="tracking"
-                class="h-9 px-4 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors disabled:opacity-60">
+                class="h-9 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors disabled:opacity-60">
                 {{ tracking ? 'TRACKING...' : '+ TRACK AS DELIVERABLE' }}
               </button>
             } @else {
@@ -58,7 +58,7 @@ import { safeExternalUrl } from '../utils/url-safety';
               type="button"
               (click)="syncReel.emit(reel.id)"
               [disabled]="syncing"
-              class="h-9 px-4 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors disabled:opacity-60">
+              class="h-9 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors disabled:opacity-60">
               {{ syncing ? 'SYNCING IG...' : 'SYNC REEL IG ↻' }}
             </button>
           }
@@ -87,7 +87,7 @@ import { safeExternalUrl } from '../utils/url-safety';
             <img [src]="reel.thumbnailUrl" [alt]="displayReelTitle(reel) + ' Instagram Reel cover'" width="320" height="400" (error)="reel.thumbnailUrl = ''" class="w-full aspect-[4/5] max-h-[360px] object-cover rounded-[4px] bg-cv-well border border-cv-border-soft"/>
           } @else {
             <div class="w-full aspect-[4/5] max-h-[340px] rounded-[4px] bg-cv-well border border-cv-border-soft flex flex-col items-center justify-center text-cv-ink-muted text-xs gap-1">
-              <span class="font-headline uppercase font-bold text-lg text-[#f54e26]">{{ reel.mediaType || 'REELS' }}</span>
+              <span class="font-headline uppercase font-bold text-lg text-cv-accent">{{ reel.mediaType || 'REELS' }}</span>
               <span>{{ reel.publishedAt ? (reel.publishedAt | date:'MMM d, y') : 'Instagram Reel' }}</span>
             </div>
           }
@@ -103,7 +103,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                 type="button"
                 (click)="syncReel.emit(reel.id)"
                 [disabled]="syncing"
-                class="shrink-0 px-2.5 py-1 rounded-[3px] bg-cv-control hover:bg-[#f54e26] hover:text-[#111111] text-cv-ink text-[10px] font-semibold transition-colors cursor-pointer disabled:opacity-50">
+                class="shrink-0 px-2.5 py-1 rounded-[3px] bg-cv-control hover:bg-cv-accent hover:text-[#fff6e8] text-cv-ink text-[10px] font-semibold transition-colors cursor-pointer disabled:opacity-50">
                 {{ syncing ? 'Updating...' : 'Refresh ↻' }}
               </button>
             }
@@ -116,7 +116,7 @@ import { safeExternalUrl } from '../utils/url-safety';
               <div class="flex items-center justify-between gap-2 text-[11px]">
                 <span class="text-cv-ink-muted">Sync momentum</span>
                 @if ((derived.viewsDeltaLastSync || 0) > 0) {
-                  <span class="px-1.5 py-0.5 rounded-[3px] bg-[#f54e26] text-[#111111] text-[10px] font-bold uppercase tracking-wide tabular-nums">
+                  <span class="px-1.5 py-0.5 rounded-[3px] bg-cv-accent text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide tabular-nums">
                     +{{ formatCompact(derived.viewsDeltaLastSync || 0) }} LAST SYNC
                   </span>
                 } @else if (snaps.length >= 2) {
@@ -164,7 +164,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                         <span
                           class="w-full max-w-[44px] block rounded-t-[2px] transition-all duration-150"
                           [style.height.px]="bar.px"
-                          [style.backgroundColor]="activeSnapIndex === $index ? '#f54e26' : '#f54e2677'">
+                          [style.backgroundColor]="activeSnapIndex === $index ? 'var(--cv-accent)' : '#e44d2e77'">
                         </span>
                       </button>
                     }
@@ -208,7 +208,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                   @if (c.avatarUrl) {
                     <img [src]="c.avatarUrl" [alt]="c.name + ' profile avatar'" width="40" height="40" loading="lazy" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                   } @else {
-                    <div class="w-10 h-10 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold flex items-center justify-center shrink-0">
+                    <div class="w-10 h-10 rounded-[4px] bg-cv-accent text-[#fff6e8] font-headline font-bold flex items-center justify-center shrink-0">
                       {{ c.name.substring(0, 2).toUpperCase() }}
                     </div>
                   }
@@ -231,7 +231,7 @@ import { safeExternalUrl } from '../utils/url-safety';
               <h2 class="font-headline uppercase text-lg font-bold text-cv-ink tracking-[0.02em]">REEL PERFORMANCE METRICS</h2>
               @if (dm.isSnapshotPreview && activeSnapshot; as snap) {
                 <div class="flex items-center gap-2 text-[11px] tabular-nums">
-                  <span class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-[#f54e26] text-[#f54e26] font-semibold">
+                  <span class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-cv-accent text-cv-accent font-semibold">
                     Sync #{{ activeSnapIndex + 1 }} · {{ snap.capturedAt | date:'MMM d, h:mm a' }}
                   </span>
                   @if (pinnedSnapIdx !== null) {
@@ -244,7 +244,7 @@ import { safeExternalUrl } from '../utils/url-safety';
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
               <div class="p-3.5 rounded-[4px] bg-cv-well border border-cv-border-soft">
-                <p class="font-headline text-2xl font-bold text-[#f54e26] leading-none">{{ dm.viewsCount > 0 ? dm.viewsCount.toLocaleString('en-IN') : (reel.mediaType === 'IMAGE' || reel.mediaType === 'CAROUSEL_ALBUM' || reel.mediaType === 'FEED' ? 'Photo' : '0') }}</p>
+                <p class="font-headline text-2xl font-bold text-cv-accent leading-none">{{ dm.viewsCount > 0 ? dm.viewsCount.toLocaleString('en-IN') : (reel.mediaType === 'IMAGE' || reel.mediaType === 'CAROUSEL_ALBUM' || reel.mediaType === 'FEED' ? 'Photo' : '0') }}</p>
                 <p class="text-[11px] font-semibold text-cv-ink mt-1">Reel views</p>
                 <p class="text-[10px] text-cv-ink-subtle">
                   {{ dm.viewsCount > 0 ? 'Instagram Reel views' : (reel.mediaType === 'IMAGE' || reel.mediaType === 'CAROUSEL_ALBUM' || reel.mediaType === 'FEED' ? 'No views on photo posts' : 'Instagram Reel views') }}
@@ -295,11 +295,11 @@ import { safeExternalUrl } from '../utils/url-safety';
                   <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border-soft">
                     <div class="flex items-center justify-between gap-1.5">
                       <p class="font-headline text-xl font-bold leading-none"
-                         [ngClass]="hookDesc.tone === 'green' ? 'text-cv-green' : (hookDesc.tone === 'gold' ? 'text-cv-gold' : 'text-[#f54e26]')">
+                         [ngClass]="hookDesc.tone === 'green' ? 'text-cv-green' : (hookDesc.tone === 'gold' ? 'text-cv-gold' : 'text-cv-accent')">
                         {{ dm.hookRatePct }}%
                       </p>
                       <span class="px-1.5 py-0.5 rounded-[2px] text-[9px] font-bold uppercase"
-                            [ngClass]="hookDesc.tone === 'green' ? 'bg-[#007656] text-[#fff6e8]' : (hookDesc.tone === 'gold' ? 'bg-[#fabf29] text-[#111111]' : 'bg-[#f54e26] text-[#111111]')">
+                            [ngClass]="hookDesc.tone === 'green' ? 'bg-cv-green text-[#fff6e8]' : (hookDesc.tone === 'gold' ? 'bg-[#fabf29] text-[#111111]' : 'bg-cv-accent text-[#fff6e8]')">
                         {{ hookDesc.label }}
                       </span>
                     </div>
@@ -327,7 +327,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                 <div class="flex flex-wrap gap-1.5 pt-1">
                   @for (tag of captionTags; track tag) {
                     <span class="px-2 py-0.5 rounded-[3px] text-[11px] font-medium"
-                          [ngClass]="isDisclosureTag(tag) ? 'bg-[#007656]/20 text-cv-green border border-[#007656]/30' : 'bg-cv-well border border-cv-border text-cv-ink'">
+                          [ngClass]="isDisclosureTag(tag) ? 'bg-cv-success-bg text-cv-green border border-cv-green/40' : 'bg-cv-well border border-cv-border text-cv-ink'">
                       {{ tag }}
                     </span>
                   }
@@ -362,7 +362,7 @@ import { safeExternalUrl } from '../utils/url-safety';
               </div>
               <div class="p-3.5 rounded-[4px] bg-cv-well border border-cv-border-soft">
                 <span class="text-[10px] uppercase tracking-[0.04em] font-semibold text-cv-ink-muted">CPV (Cost Per View)</span>
-                <p class="font-headline text-xl font-bold text-[#f54e26] mt-1 leading-none">{{ dm.costPerView ? formatInr(dm.costPerView, 2) : '—' }}</p>
+                <p class="font-headline text-xl font-bold text-cv-accent mt-1 leading-none">{{ dm.costPerView ? formatInr(dm.costPerView, 2) : '—' }}</p>
                 <p class="text-[10px] text-cv-ink-subtle mt-1">{{ dm.costQuoted ? formatInr(dm.costQuoted, 0) + (dm.costLabel ? ' • ' + dm.costLabel : '') : (dm.costLabel || 'Set cost on creator or reel') }}</p>
               </div>
               <div class="p-3.5 rounded-[4px] bg-cv-well border border-cv-border-soft">

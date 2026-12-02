@@ -2,6 +2,10 @@ package com.converge.service;
 
 import com.converge.entity.*;
 import com.converge.repository.*;
+import com.converge.v2.entity.V2Workspace;
+import com.converge.v2.entity.V2WorkspaceMember;
+import com.converge.v2.repository.V2WorkspaceMemberRepository;
+import com.converge.v2.repository.V2WorkspaceRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
@@ -45,6 +49,10 @@ public class BrandService {
     private CampaignShareRepository campaignShareRepository;
     @Autowired(required = false)
     private DeliverableShareRepository deliverableShareRepository;
+    @Autowired(required = false)
+    private V2WorkspaceRepository v2WorkspaceRepository;
+    @Autowired(required = false)
+    private V2WorkspaceMemberRepository v2WorkspaceMemberRepository;
     private final String adminEmail;
     private static final long AUTO_SYNC_COOLDOWN_SECONDS = 60L;
     private final java.util.concurrent.ConcurrentHashMap<String, Instant> recentSyncTimestamps =
@@ -1201,6 +1209,7 @@ public class BrandService {
     @Transactional
     public void deleteBrand(UUID brandId) {
         Brand brand = getBrand(brandId);
+        disableMatchingV3BrandWorkspace(brand);
         if (campaignCreatorRepository != null) {
             campaignCreatorRepository.deleteByBrandId(brandId);
         }
@@ -1218,6 +1227,29 @@ public class BrandService {
         agencyRepository.deleteByBrandId(brandId);
         auditLogRepository.deleteByBrandId(brandId);
         brandRepository.delete(brand);
+    }
+
+    /**
+     * Legacy admin brand records and current V3 workspaces are stored separately.
+     * When an admin removes a brand, disable the matching V3 workspace membership too,
+     * using both the manager email and workspace name to avoid touching an unrelated workspace.
+     */
+    private void disableMatchingV3BrandWorkspace(Brand brand) {
+        if (brand == null || brand.getManagerEmail() == null || brand.getManagerEmail().isBlank()
+                || v2WorkspaceMemberRepository == null || v2WorkspaceRepository == null) return;
+
+        v2WorkspaceMemberRepository.findByEmailIgnoreCase(brand.getManagerEmail().trim()).ifPresent(member -> {
+            if (!"ACTIVE".equalsIgnoreCase(member.getStatus())
+                    || !"ORG_MANAGER".equalsIgnoreCase(member.getRole())) return;
+            v2WorkspaceRepository.findById(member.getWorkspaceId()).ifPresent(workspace -> {
+                if (!"BRAND".equalsIgnoreCase(workspace.getType())
+                        || !brand.getName().trim().equalsIgnoreCase(workspace.getName().trim())) return;
+                workspace.setStatus("DELETED");
+                v2WorkspaceRepository.save(workspace);
+                member.setStatus("DISABLED");
+                v2WorkspaceMemberRepository.save(member);
+            });
+        });
     }
 
     public List<Agency> listAgencies(UUID brandId) {

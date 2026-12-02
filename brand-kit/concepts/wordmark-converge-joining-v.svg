@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 240" role="img" aria-labelledby="title desc">
+ <title id="title">Converge wordmark concept</title>
+ <desc id="desc">A lowercase wordmark where the two strokes of the v meet in a precise shared point, representing teams and campaign signals coming together.</desc>
+ <rect width="820" height="240" rx="16" fill="#fff"/>
+ <g fill="#171717" font-family="Arial,sans-serif" font-size="92" font-weight="500" letter-spacing="-5">
+  <text x="54" y="142">con</text>
+  <text x="209" y="142">erge</text>
+ </g>
+ <path d="M199 78 220 142 241 78" fill="none" stroke="#171717" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+ <text x="57" y="185" font-family="Arial,sans-serif" font-size="13" font-weight="500" letter-spacing="2.1" fill="#777">WORDMARK STUDY · THE V IS THE MEETING POINT</text>
+</svg>

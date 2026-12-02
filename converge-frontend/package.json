@@ -4,7 +4,8 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve --proxy-config proxy.conf.json",
-    "build": "ng build && node scripts/postbuild-seo.mjs",
+    "build": "node scripts/check-copy.mjs && ng build && node scripts/postbuild-seo.mjs",
+    "check:copy": "node scripts/check-copy.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
@@ -19,6 +20,7 @@
     "@angular/platform-server": "^22.2.6",
     "@angular/router": "^22.1.0",
     "@angular/ssr": "^22.2.7",
+    "@lucide/angular": "^1.84.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

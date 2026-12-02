@@ -17,18 +17,18 @@ export interface InvitePartnerPayload {
   template: `
     @if (open()) {
       <div class="fixed inset-0 z-50 bg-cv-backdrop backdrop-blur-xs flex items-center justify-center p-4 animate-pop-in" (click)="close.emit()">
-        <div class="bg-cv-card rounded-[6px] max-w-2xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[6px_6px_0px_#5738af] max-h-[90vh] flex flex-col gap-4"
+        <div class="bg-cv-card rounded-[6px] max-w-2xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[6px_6px_0px_var(--cv-accent)] max-h-[90vh] flex flex-col gap-4"
              (click)="$event.stopPropagation()">
           <div class="flex items-start justify-between gap-3 pb-3 border-b border-cv-border shrink-0">
             <div>
               <div class="flex items-center gap-2 mb-1">
                 <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wider"
-                      [ngClass]="workspaceType() === 'AGENCY' ? 'bg-[#5738af] text-[#fff6e8]' : 'bg-[#f54e26] text-[#111111]'">
+                      [ngClass]="workspaceType() === 'AGENCY' ? 'bg-cv-accent text-[#fff6e8]' : 'bg-cv-accent text-[#fff6e8]'">
                   {{ workspaceType() === 'AGENCY' ? 'PARTNER BRANDS' : 'PARTNER AGENCIES' }}
                 </span>
                 @if (workspaceCode()) {
                   <button type="button" (click)="copyCode.emit(workspaceCode())"
-                          class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-[10px] font-mono text-cv-ink hover:border-[#f54e26] cursor-pointer"
+                          class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-[10px] font-mono text-cv-ink hover:border-cv-accent cursor-pointer"
                           title="Copy your workspace code to share with partners">
                     Your Code: {{ workspaceCode() }} ⧉
                   </button>
@@ -63,19 +63,19 @@ export interface InvitePartnerPayload {
                   </label>
                   <input [ngModel]="identifier()" (ngModelChange)="identifier.set($event)" name="partnerIdentifier" required
                          [placeholder]="workspaceType() === 'AGENCY' ? 'brand@company.com or BRD-12345' : 'ops@agency.com or AGY-12345'"
-                         class="w-full h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-[#5738af]"/>
+                         class="w-full h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-cv-accent"/>
                 </div>
                 <div>
                   <label class="block text-[11px] font-medium text-cv-ink-muted mb-1">Scope / note (optional)</label>
                   <input [ngModel]="scopeDescription()" (ngModelChange)="scopeDescription.set($event)" name="scopeDescription"
                          placeholder="e.g. Q4 Festive Reels & Creator Roster"
-                         class="w-full h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink outline-none focus:border-[#5738af]"/>
+                         class="w-full h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink outline-none focus:border-cv-accent"/>
                 </div>
               </div>
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[11px] text-cv-ink-muted">If not on Converge yet, we'll email them an invite link.</span>
                 <button type="submit" [disabled]="busy() || !identifier().trim()"
-                        class="h-8.5 px-4 rounded-[4px] bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8] font-headline uppercase tracking-[0.04em] text-sm font-bold cursor-pointer disabled:opacity-50 transition-colors">
+                        class="h-8.5 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.04em] text-sm font-bold cursor-pointer disabled:opacity-50 transition-colors">
                   {{ busy() ? 'SENDING...' : 'SEND INVITE ↗' }}
                 </button>
               </div>
@@ -84,11 +84,11 @@ export interface InvitePartnerPayload {
             <!-- Incoming Requests -->
             @if ((links()?.incomingRequests?.length || 0) > 0) {
               <div class="space-y-2">
-                <div class="font-headline uppercase text-sm font-bold tracking-wider text-[#f54e26]">
+                <div class="font-headline uppercase text-sm font-bold tracking-wider text-cv-accent">
                   INCOMING REQUESTS ({{ links()!.incomingRequests.length }})
                 </div>
                 @for (req of links()!.incomingRequests; track req.id) {
-                  <div class="p-3 rounded-[4px] bg-cv-well border border-[#f54e26]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div class="p-3 rounded-[4px] bg-cv-well border border-cv-accent/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div class="min-w-0">
                       <div class="flex items-center gap-2">
                         <span class="font-semibold text-cv-ink text-sm truncate">{{ req.partnerName }}</span>
@@ -100,7 +100,7 @@ export interface InvitePartnerPayload {
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                       <button type="button" (click)="accept.emit(req)" [disabled]="busy()"
-                              class="h-8 px-3.5 rounded-[4px] bg-[#007656] hover:bg-[#008e68] text-[#fff6e8] text-xs font-semibold cursor-pointer">
+                              class="h-8 px-3.5 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-cv-on-accent text-xs font-semibold cursor-pointer">
                         Accept
                       </button>
                       <button type="button" (click)="decline.emit(req)" [disabled]="busy()"
@@ -127,7 +127,7 @@ export interface InvitePartnerPayload {
                   <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div class="min-w-0">
                       <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-[#007656] shrink-0"></span>
+                        <span class="w-2 h-2 rounded-full bg-cv-green shrink-0"></span>
                         <span class="font-semibold text-cv-ink text-sm truncate">{{ conn.partnerName }}</span>
                         @if (conn.partnerCode) {
                           <span class="text-[10px] font-mono text-cv-ink-muted">{{ conn.partnerCode }}</span>

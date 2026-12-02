@@ -78,9 +78,9 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/", "/api/health", "/api/auth/config", "/api/public/reports/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/", "/api/health", "/api/health/live", "/api/health/ready", "/api/auth/config", "/api/public/reports/*", "/api/v2/public/reports/*").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login", "/api/auth/google", "/api/auth/forgot-password").permitAll()
-                .requestMatchers("/api/auth/me").authenticated()
+                .requestMatchers("/api/auth/me", "/api/auth/onboard").authenticated()
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().denyAll()
             )

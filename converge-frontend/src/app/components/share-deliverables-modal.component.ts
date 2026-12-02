@@ -26,7 +26,7 @@ export interface CreateDeliverableSharePayload {
   template: `
     @if (open()) {
       <div class="fixed inset-0 z-50 bg-cv-backdrop backdrop-blur-xs flex items-center justify-center p-4 animate-pop-in" (click)="close.emit()">
-        <div class="bg-cv-card rounded-[6px] max-w-2xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[6px_6px_0px_#007656] max-h-[90vh] flex flex-col gap-4"
+        <div class="bg-cv-card rounded-[6px] max-w-2xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[0_16px_48px_var(--cv-shadow-ink)] max-h-[90vh] flex flex-col gap-4"
              (click)="$event.stopPropagation()">
           <div class="flex items-start justify-between gap-3 pb-3 border-b border-cv-border shrink-0">
             <div>
@@ -84,7 +84,7 @@ export interface CreateDeliverableSharePayload {
                         Connected {{ workspaceType() === 'AGENCY' ? 'Brand' : 'Agency' }}
                       </label>
                       <select [ngModel]="selectedPartnerId()" (ngModelChange)="selectedPartnerId.set($event)" name="partnerId" required
-                              class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-[#007656]">
+                              class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-cv-accent focus:ring-2 focus:ring-cv-accent/20">
                         <option value="">Select partner...</option>
                         @for (p of connectedPartners(); track p.id) {
                           @if (p.partnerId) {
@@ -96,7 +96,7 @@ export interface CreateDeliverableSharePayload {
                     <div>
                       <label class="block font-medium text-cv-ink mb-1">Creator to share</label>
                       <select [ngModel]="selectedCreatorId()" (ngModelChange)="onCreatorChange($event)" name="creatorId" required
-                              class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-[#007656]">
+                              class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-cv-accent focus:ring-2 focus:ring-cv-accent/20">
                         <option value="">Select creator...</option>
                         @for (c of ownedCreators(); track c.id) {
                           <option [value]="c.id">{{ c.name }} ({{ c.handle }})</option>
@@ -109,13 +109,13 @@ export interface CreateDeliverableSharePayload {
                   <div class="grid grid-cols-2 gap-2">
                     <button type="button" (click)="shareScope.set('CREATOR')"
                             class="p-2.5 rounded-[4px] border text-left cursor-pointer transition-colors"
-                            [ngClass]="shareScope() === 'CREATOR' ? 'bg-[#007656]/15 border-[#007656] text-cv-ink' : 'bg-cv-well border-cv-border text-cv-ink-muted'">
+                            [ngClass]="shareScope() === 'CREATOR' ? 'bg-cv-accent/10 border-cv-accent text-cv-ink' : 'bg-cv-well border-cv-border text-cv-ink-muted'">
                       <div class="font-semibold">All Live Reels of Creator</div>
                       <div class="text-[11px] opacity-80">New Reels synced for this creator appear live</div>
                     </button>
                     <button type="button" (click)="shareScope.set('DELIVERABLE')"
                             class="p-2.5 rounded-[4px] border text-left cursor-pointer transition-colors"
-                            [ngClass]="shareScope() === 'DELIVERABLE' ? 'bg-[#007656]/15 border-[#007656] text-cv-ink' : 'bg-cv-well border-cv-border text-cv-ink-muted'">
+                            [ngClass]="shareScope() === 'DELIVERABLE' ? 'bg-cv-accent/10 border-cv-accent text-cv-ink' : 'bg-cv-well border-cv-border text-cv-ink-muted'">
                       <div class="font-semibold">Pick Specific Reels</div>
                       <div class="text-[11px] opacity-80">Choose individual deliverables only</div>
                     </button>
@@ -131,7 +131,7 @@ export interface CreateDeliverableSharePayload {
                             <span class="flex items-center gap-2 min-w-0">
                               <input type="checkbox" [checked]="selectedDeliverableIds().has(r.id)"
                                      (change)="toggleDeliverable(r.id)"
-                                     class="h-4 w-4 accent-[#007656] cursor-pointer"/>
+                                     class="h-4 w-4 accent-cv-accent cursor-pointer"/>
                               <span class="truncate text-cv-ink font-medium">{{ r.title }}</span>
                             </span>
                             <span class="text-[11px] text-cv-ink-muted tabular-nums shrink-0">{{ r.viewsCount | number }} views</span>
@@ -145,7 +145,7 @@ export interface CreateDeliverableSharePayload {
                   <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border space-y-2.5">
                     <label class="flex items-start gap-2.5 cursor-pointer select-none">
                       <input type="checkbox" [ngModel]="includeSpend()" (ngModelChange)="includeSpend.set(!!$event)" name="includeSpend"
-                             class="mt-0.5 h-4 w-4 accent-[#007656] cursor-pointer"/>
+                             class="mt-0.5 h-4 w-4 accent-cv-accent cursor-pointer"/>
                       <span>
                         <span class="font-semibold text-cv-ink block">Show creator cost / spend to partner</span>
                         <span class="text-[11px] text-cv-ink-muted">Leave unchecked to keep your internal creator payouts completely private.</span>
@@ -156,14 +156,14 @@ export interface CreateDeliverableSharePayload {
                         <label class="block text-[11px] font-medium text-cv-ink-muted mb-1">Optional custom quoted fee for partner (overrides internal cost)</label>
                         <input [ngModel]="quotedCost()" (ngModelChange)="quotedCost.set($event)" name="quotedCost"
                                type="number" min="0" placeholder="Leave blank to use creator's default rate"
-                               class="w-full h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink tabular-nums outline-none focus:border-[#007656]"/>
+                               class="w-full h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink tabular-nums outline-none focus:border-cv-accent focus:ring-2 focus:ring-cv-accent/20"/>
                       </div>
                     }
                   </div>
 
                   <div class="flex justify-end pt-2">
                     <button type="submit" [disabled]="busy() || !canSubmit()"
-                            class="h-10 px-6 rounded-[4px] bg-[#007656] hover:bg-[#008e68] text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-50">
+                            class="h-10 px-6 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-cv-on-accent font-headline text-base font-semibold cursor-pointer disabled:opacity-50 transition-colors">
                       {{ busy() ? 'SHARING...' : 'SHARE LIVE ↗' }}
                     </button>
                   </div>
@@ -180,7 +180,7 @@ export interface CreateDeliverableSharePayload {
                     <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
-                          <span class="px-1.5 py-0.5 rounded-[3px] text-[10px] font-bold uppercase bg-[#007656]/15 text-cv-green">
+                          <span class="px-1.5 py-0.5 rounded-[3px] text-[10px] font-bold uppercase bg-cv-success-bg text-cv-success-ink">
                             {{ s.shareScope === 'CREATOR' ? 'ALL REELS' : 'SINGLE REEL' }}
                           </span>
                           <span class="font-semibold text-cv-ink">{{ s.creatorHandle || s.creatorName }}</span>
@@ -210,7 +210,7 @@ export interface CreateDeliverableSharePayload {
                     <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
-                          <span class="px-1.5 py-0.5 rounded-[3px] text-[10px] font-bold uppercase bg-[#5738af]/15 text-[#5738af]">
+                          <span class="px-1.5 py-0.5 rounded-[3px] text-[10px] font-bold uppercase bg-cv-accent/10 text-cv-accent">
                             SHARED BY {{ s.sourceOwnerName }}
                           </span>
                           <span class="font-semibold text-cv-ink">{{ s.creatorHandle || s.creatorName }}</span>
@@ -222,7 +222,7 @@ export interface CreateDeliverableSharePayload {
                       <div class="flex items-center gap-2 shrink-0">
                         <select [ngModel]="s.targetCampaignId || ''"
                                 (ngModelChange)="tagCampaign.emit({ shareId: s.id, targetCampaignId: $event || null })"
-                                class="h-8 px-2 rounded-[4px] bg-cv-card border border-cv-border text-[11px] text-cv-ink outline-none focus:border-[#f54e26]">
+                                class="h-8 px-2 rounded-[4px] bg-cv-card border border-cv-border text-[11px] text-cv-ink outline-none focus:border-cv-accent">
                           <option value="">No local campaign tag</option>
                           @for (c of ownedCampaigns(); track c.id) {
                             <option [value]="c.id">Tag: {{ c.name }}</option>

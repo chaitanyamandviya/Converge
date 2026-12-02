@@ -343,6 +343,7 @@ export interface DeliverableComplianceStatus {
   requireDisclosure: boolean;
   disclosureMissing: boolean;
   compliant: boolean;
+  containsProfanity: boolean;
   status: 'UNCONFIGURED' | 'NO_CAPTION' | 'COMPLIANT' | 'MISSING_DISCLOSURE' | 'MISSING_TAGS' | 'MISSING_BOTH';
 }
 
@@ -357,6 +358,7 @@ export interface CampaignComplianceSummary {
   missingDisclosureCount: number;
   missingTagsCount: number;
   noCaptionCount: number;
+  languageReviewCount?: number;
   complianceRatePct?: number | null;
 }
 

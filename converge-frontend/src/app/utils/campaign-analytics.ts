@@ -1,4 +1,5 @@
 import type { Creator, DeliverableComplianceStatus, HashtagPerfRow, ReelDeliverable } from '../services/api.service';
+import { captionHasPotentialProfanity } from './caption-language-safety';
 
 export interface CampaignBreakdownRow {
   campaign: string;
@@ -477,6 +478,7 @@ export function evaluateCaptionCompliance(
   const reqDisc = !!requireDisclosure;
   const hasRules = requiredTags.length > 0 || reqDisc;
   const captionPresent = !!(caption && caption.trim().length > 0);
+  const containsProfanity = captionHasPotentialProfanity(caption);
   const missingTags = requiredTags.filter((req) => !presentLower.has(req.toLowerCase()));
   const hasDisclosure = hasDisclosureInCaption(caption);
   const disclosureMissing = reqDisc && !hasDisclosure;
@@ -501,6 +503,7 @@ export function evaluateCaptionCompliance(
     requireDisclosure: reqDisc,
     disclosureMissing,
     compliant,
+    containsProfanity,
     status,
   };
 }

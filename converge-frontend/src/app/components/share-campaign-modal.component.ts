@@ -32,7 +32,7 @@ export interface ContributeCampaignPayload {
   template: `
     @if (open() && campaign(); as camp) {
       <div class="fixed inset-0 z-50 bg-cv-backdrop backdrop-blur-xs flex items-center justify-center p-4 animate-pop-in" (click)="close.emit()">
-        <div class="bg-cv-card rounded-[6px] max-w-xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[6px_6px_0px_#f54e26] max-h-[90vh] flex flex-col gap-4"
+        <div class="bg-cv-card rounded-[6px] max-w-xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[0_16px_48px_var(--cv-shadow-ink)] max-h-[90vh] flex flex-col gap-4"
              (click)="$event.stopPropagation()">
           <div class="flex items-start justify-between gap-3 pb-3 border-b border-cv-border shrink-0">
             <div>
@@ -63,7 +63,7 @@ export interface ContributeCampaignPayload {
                       Select connected {{ workspaceType() === 'AGENCY' ? 'Brand' : 'Agency' }}
                     </label>
                     <select [ngModel]="partnerId()" (ngModelChange)="partnerId.set($event)" name="partnerId" required
-                            class="w-full h-9 px-2.5 rounded-[4px] bg-cv-card border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-[#f54e26]">
+                            class="w-full h-9 px-2.5 rounded-[4px] bg-cv-card border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-cv-accent">
                       <option value="">Choose partner...</option>
                       @for (p of connectedPartners(); track p.id) {
                         @if (p.partnerId) {
@@ -81,12 +81,12 @@ export interface ContributeCampaignPayload {
                   </p>
                   <label class="flex items-center gap-2 cursor-pointer select-none">
                     <input type="checkbox" [ngModel]="includeSpend()" (ngModelChange)="includeSpend.set(!!$event)" name="includeSpend"
-                           class="h-4 w-4 accent-[#f54e26] cursor-pointer"/>
+                           class="h-4 w-4 accent-cv-accent cursor-pointer"/>
                     <span class="text-cv-ink font-medium">Include campaign budget / spend figures</span>
                   </label>
                   <div class="flex justify-end">
                     <button type="submit" [disabled]="busy() || !partnerId()"
-                            class="h-9 px-5 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-50">
+                            class="h-9 px-5 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-50">
                       {{ busy() ? 'SHARING...' : 'SHARE CAMPAIGN ↗' }}
                     </button>
                   </div>
@@ -118,7 +118,7 @@ export interface ContributeCampaignPayload {
                 <div>
                   <label class="block font-medium text-cv-ink mb-1">Select creator from your agency roster</label>
                   <select [ngModel]="creatorId()" (ngModelChange)="onCreatorChange($event)" name="creatorId" required
-                          class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-[#5738af]">
+                          class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink outline-none focus:border-cv-accent">
                     <option value="">Select agency creator...</option>
                     @for (c of ownedCreators(); track c.id) {
                       <option [value]="c.id">{{ c.name }} ({{ c.handle }})</option>
@@ -133,7 +133,7 @@ export interface ContributeCampaignPayload {
                       <label class="flex items-center justify-between gap-2 p-1 rounded hover:bg-cv-hover-subtle cursor-pointer">
                         <span class="flex items-center gap-2 min-w-0">
                           <input type="checkbox" [checked]="selectedDeliverableIds().has(r.id)" (change)="toggleDeliverable(r.id)"
-                                 class="h-4 w-4 accent-[#5738af] cursor-pointer"/>
+                                 class="h-4 w-4 accent-cv-accent cursor-pointer"/>
                           <span class="truncate text-cv-ink">{{ r.title }}</span>
                         </span>
                         <span class="text-[11px] text-cv-ink-muted tabular-nums">{{ r.viewsCount | number }} views</span>
@@ -158,13 +158,13 @@ export interface ContributeCampaignPayload {
 
                 <label class="flex items-center gap-2 cursor-pointer select-none">
                   <input type="checkbox" [ngModel]="includeSpend()" (ngModelChange)="includeSpend.set(!!$event)" name="contribIncludeSpend"
-                         class="h-4 w-4 accent-[#5738af] cursor-pointer"/>
+                         class="h-4 w-4 accent-cv-accent cursor-pointer"/>
                   <span class="text-cv-ink font-medium">Share cost / quoted fee with the Brand</span>
                 </label>
 
                 <div class="flex justify-end pt-2">
                   <button type="submit" [disabled]="busy() || !creatorId()"
-                          class="h-10 px-6 rounded-[4px] bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-50">
+                          class="h-10 px-6 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-50">
                     {{ busy() ? 'SUBMITTING...' : 'CONTRIBUTE TO CAMPAIGN ↗' }}
                   </button>
                 </div>

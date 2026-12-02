@@ -1,6 +1,14 @@
 import { Component, OnChanges, SimpleChanges, computed, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import {
+  LucideBuilding2,
+  LucideCircleAlert,
+  LucideCircleCheck,
+  LucideMail,
+  LucideUserRound,
+  LucideX
+} from '@lucide/angular';
 import { Agency } from '../services/api.service';
 import {
   CountryPickerComponent,
@@ -23,33 +31,47 @@ export interface AgencyFormPayload {
 @Component({
   selector: 'app-agency-form-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, CountryPickerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    CountryPickerComponent,
+    LucideBuilding2,
+    LucideCircleAlert,
+    LucideCircleCheck,
+    LucideMail,
+    LucideUserRound,
+    LucideX
+  ],
+  styles: [`
+    .agency-field:focus-within {
+      border-color: var(--cv-accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--cv-accent) 14%, transparent);
+    }
+  `],
   template: `
     @if (open()) {
       <div class="fixed inset-0 z-50 bg-cv-backdrop backdrop-blur-xs flex items-center justify-center p-4 animate-pop-in" (click)="close.emit()">
         <div
-          class="bg-cv-card rounded-[6px] max-w-xl w-full p-6 border border-cv-border-strong shadow-[6px_6px_0px_#f54e26]"
+          class="bg-cv-card rounded-[8px] max-w-xl w-full p-6 border border-cv-border shadow-[0_12px_32px_var(--cv-shadow-ink)] sm:p-7"
           [class.animate-shake]="shake()"
           (click)="$event.stopPropagation()">
-          <div class="flex items-center justify-between pb-3.5 border-b border-cv-border mb-4">
+          <div class="flex items-center justify-between gap-4 pb-3.5 border-b border-cv-border-soft mb-4">
             <div>
-              <h3 class="font-headline uppercase text-2xl font-bold text-cv-ink tracking-[0.02em] leading-none">
-                {{ agency() ? 'EDIT AGENCY DETAILS' : 'NEW PARTNER AGENCY' }}
+              <h3 class="text-[17px] font-semibold text-cv-ink tracking-[-0.02em]">
+                {{ agency() ? 'Edit agency details' : 'Add a partner agency' }}
               </h3>
-              <p class="text-xs text-cv-ink-muted mt-1">
+              <p class="text-[13px] text-cv-ink-muted mt-1 leading-relaxed">
                 {{ agency() ? 'Update agency organization and manager contact details.' : 'Onboard a partner agency and assign its agency manager.' }}
               </p>
             </div>
-            <button type="button" (click)="close.emit()" class="w-8 h-8 rounded-[4px] hover:bg-cv-hover-pill flex items-center justify-center text-cv-ink-muted hover:text-cv-ink cursor-pointer">✕</button>
+            <button type="button" (click)="close.emit()" aria-label="Close dialog" class="w-8 h-8 rounded-[6px] hover:bg-cv-hover-pill flex items-center justify-center text-cv-ink-muted hover:text-cv-ink cursor-pointer">
+              <svg lucideX [size]="16" [strokeWidth]="1.8"></svg>
+            </button>
           </div>
 
           @if (localError() || errorMsg()) {
-            <div class="mb-4 px-3.5 py-2.5 rounded-[4px] bg-cv-danger-bg border border-[#ff5c5c]/40 text-xs text-cv-danger-ink font-medium flex items-center gap-2 animate-pop-in">
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="9"/>
-                <path d="M12 8v4"/>
-                <circle cx="12" cy="16" r="0.6" fill="currentColor"/>
-              </svg>
+            <div class="mb-4 px-3.5 py-2.5 rounded-[6px] bg-cv-danger-bg border border-cv-red/35 text-[13px] text-cv-danger-ink font-medium flex items-center gap-2 animate-pop-in" role="alert">
+              <svg lucideCircleAlert [size]="16" [strokeWidth]="1.75" class="shrink-0"></svg>
               <span>{{ localError() || errorMsg() }}</span>
             </div>
           }
@@ -59,22 +81,17 @@ export interface AgencyFormPayload {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1">
                 <div class="flex items-center justify-between h-4">
-                  <label for="ag-org-name" class="text-xs text-cv-ink font-medium">Agency organization name</label>
+                  <label for="ag-org-name" class="text-[13px] text-cv-ink font-medium">Agency organization name</label>
                   @if ((nameTouched() || duplicateName()) && nameError()) {
                     <span class="text-xs text-cv-red-soft font-medium">{{ nameError() }}</span>
                   }
                 </div>
                 <div
-                  class="group flex items-center gap-2.5 px-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
+                  class="agency-field group flex items-center gap-2.5 px-3 h-10 rounded-[6px] bg-cv-well border transition-colors duration-150"
                   [ngClass]="(nameTouched() || duplicateName()) && nameError()
-                    ? 'border-[#ff5c5c]'
-                    : (nameValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
-                  <svg class="doodle-svg w-4 h-4 shrink-0"
-                       [ngClass]="(nameTouched() || duplicateName()) && nameError() ? 'text-[#ff5c5c]' : 'text-cv-ink-muted group-focus-within:text-[#f54e26]'"
-                       viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="4" y="4.5" width="16" height="15" rx="2.5"/>
-                    <path d="M9 9h2M13 9h2M9 13h2M13 13h2M10 19.5v-3h4v3"/>
-                  </svg>
+                    ? 'border-cv-red'
+                    : (nameValid() ? 'border-cv-green' : 'border-cv-border')">
+                  <svg lucideBuilding2 [size]="16" [strokeWidth]="1.7" class="shrink-0 text-cv-ink-muted"></svg>
                   <input
                     id="ag-org-name"
                     [ngModel]="orgName()"
@@ -86,32 +103,24 @@ export interface AgencyFormPayload {
                     type="text"
                     class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none"/>
                   @if (nameValid()) {
-                    <svg class="w-4 h-4 text-cv-green shrink-0 animate-pop-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="9" class="opacity-25" fill="currentColor"/>
-                      <path d="M8 12.5l2.7 2.7 5.5-6" class="doodle-check-path"/>
-                    </svg>
+                    <svg lucideCircleCheck [size]="16" [strokeWidth]="1.8" class="shrink-0 text-cv-green animate-pop-in"></svg>
                   }
                 </div>
               </div>
 
               <div class="flex flex-col gap-1">
                 <div class="flex items-center justify-between h-4">
-                  <label for="ag-mgr-name" class="text-xs text-cv-ink font-medium">Agency manager name</label>
+                  <label for="ag-mgr-name" class="text-[13px] text-cv-ink font-medium">Agency manager name</label>
                   @if (mgrNameTouched() && mgrNameError()) {
                     <span class="text-xs text-cv-red-soft font-medium">{{ mgrNameError() }}</span>
                   }
                 </div>
                 <div
-                  class="group flex items-center gap-2.5 px-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
+                  class="agency-field group flex items-center gap-2.5 px-3 h-10 rounded-[6px] bg-cv-well border transition-colors duration-150"
                   [ngClass]="mgrNameTouched() && mgrNameError()
-                    ? 'border-[#ff5c5c]'
-                    : (mgrNameValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
-                  <svg class="doodle-svg w-4 h-4 shrink-0"
-                       [ngClass]="mgrNameTouched() && mgrNameError() ? 'text-[#ff5c5c]' : 'text-cv-ink-muted group-focus-within:text-[#f54e26]'"
-                       viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="8.5" r="3.6"/>
-                    <path d="M5.5 19.5c1-3.2 3.3-4.8 6.5-4.8s5.5 1.6 6.5 4.8"/>
-                  </svg>
+                    ? 'border-cv-red'
+                    : (mgrNameValid() ? 'border-cv-green' : 'border-cv-border')">
+                  <svg lucideUserRound [size]="16" [strokeWidth]="1.7" class="shrink-0 text-cv-ink-muted"></svg>
                   <input
                     id="ag-mgr-name"
                     [ngModel]="mgrName()"
@@ -123,10 +132,7 @@ export interface AgencyFormPayload {
                     type="text"
                     class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none"/>
                   @if (mgrNameValid()) {
-                    <svg class="w-4 h-4 text-cv-green shrink-0 animate-pop-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="9" class="opacity-25" fill="currentColor"/>
-                      <path d="M8 12.5l2.7 2.7 5.5-6" class="doodle-check-path"/>
-                    </svg>
+                    <svg lucideCircleCheck [size]="16" [strokeWidth]="1.8" class="shrink-0 text-cv-green animate-pop-in"></svg>
                   }
                 </div>
               </div>
@@ -136,22 +142,17 @@ export interface AgencyFormPayload {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1">
                 <div class="flex items-center justify-between h-4">
-                  <label for="ag-mgr-email" class="text-xs text-cv-ink font-medium">Agency manager email</label>
+                  <label for="ag-mgr-email" class="text-[13px] text-cv-ink font-medium">Agency manager email</label>
                   @if (emailTouched() && emailError()) {
                     <span class="text-xs text-cv-red-soft font-medium">{{ emailError() }}</span>
                   }
                 </div>
                 <div
-                  class="group flex items-center gap-2.5 px-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
+                  class="agency-field group flex items-center gap-2.5 px-3 h-10 rounded-[6px] bg-cv-well border transition-colors duration-150"
                   [ngClass]="emailTouched() && emailError()
-                    ? 'border-[#ff5c5c]'
-                    : (emailValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
-                  <svg class="doodle-svg w-4 h-4 shrink-0"
-                       [ngClass]="emailTouched() && emailError() ? 'text-[#ff5c5c]' : 'text-cv-ink-muted group-focus-within:text-[#f54e26]'"
-                       viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/>
-                    <path d="M5 7.5l7 5.2 7-5.2"/>
-                  </svg>
+                    ? 'border-cv-red'
+                    : (emailValid() ? 'border-cv-green' : 'border-cv-border')">
+                  <svg lucideMail [size]="16" [strokeWidth]="1.7" class="shrink-0 text-cv-ink-muted"></svg>
                   <input
                     id="ag-mgr-email"
                     [ngModel]="mgrEmail()"
@@ -163,26 +164,23 @@ export interface AgencyFormPayload {
                     type="email"
                     class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none"/>
                   @if (emailValid()) {
-                    <svg class="w-4 h-4 text-cv-green shrink-0 animate-pop-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="9" class="opacity-25" fill="currentColor"/>
-                      <path d="M8 12.5l2.7 2.7 5.5-6" class="doodle-check-path"/>
-                    </svg>
+                    <svg lucideCircleCheck [size]="16" [strokeWidth]="1.8" class="shrink-0 text-cv-green animate-pop-in"></svg>
                   }
                 </div>
               </div>
 
               <div class="flex flex-col gap-1">
                 <div class="flex items-center justify-between h-4">
-                  <label for="ag-contact" class="text-xs text-cv-ink font-medium">Contact number</label>
+                  <label for="ag-contact" class="text-[13px] text-cv-ink font-medium">Contact number</label>
                   @if (phoneTouched() && phoneError()) {
                     <span class="text-xs text-cv-red-soft font-medium">{{ phoneError() }}</span>
                   }
                 </div>
                 <div
-                  class="group flex items-center gap-2 pl-2 pr-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
+                  class="agency-field group flex items-center gap-2 pl-2 pr-3 h-10 rounded-[6px] bg-cv-well border transition-colors duration-150"
                   [ngClass]="phoneTouched() && phoneError()
-                    ? 'border-[#ff5c5c]'
-                    : (phoneValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
+                    ? 'border-cv-red'
+                    : (phoneValid() ? 'border-cv-green' : 'border-cv-border')">
                   <app-country-picker
                     [iso]="countryIso()"
                     (isoChange)="onCountryChange($event)">
@@ -202,10 +200,7 @@ export interface AgencyFormPayload {
                     type="tel"
                     class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none tabular-nums"/>
                   @if (phoneValid()) {
-                    <svg class="w-4 h-4 text-cv-green shrink-0 animate-pop-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="9" class="opacity-25" fill="currentColor"/>
-                      <path d="M8 12.5l2.7 2.7 5.5-6" class="doodle-check-path"/>
-                    </svg>
+                    <svg lucideCircleCheck [size]="16" [strokeWidth]="1.8" class="shrink-0 text-cv-green animate-pop-in"></svg>
                   }
                 </div>
               </div>
@@ -214,21 +209,21 @@ export interface AgencyFormPayload {
             <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-cv-border-soft">
               @if (!agency()) {
                 <button type="button" (click)="submit('DRAFT')" [disabled]="busy()"
-                        class="h-10 px-5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover text-cv-ink-muted hover:text-cv-ink text-xs font-semibold border border-cv-border cursor-pointer transition-colors">
+                        class="h-10 px-5 rounded-[6px] bg-cv-control hover:bg-cv-control-hover text-cv-ink-muted hover:text-cv-ink text-[13px] font-medium border border-cv-border cursor-pointer transition-colors">
                   Save as Draft
                 </button>
               } @else {
                 <button type="button" (click)="close.emit()" [disabled]="busy()"
-                        class="h-10 px-5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover text-cv-ink-muted hover:text-cv-ink text-xs font-semibold border border-cv-border cursor-pointer transition-colors">
+                        class="h-10 px-5 rounded-[6px] bg-cv-control hover:bg-cv-control-hover text-cv-ink-muted hover:text-cv-ink text-[13px] font-medium border border-cv-border cursor-pointer transition-colors">
                   Cancel
                 </button>
               }
               <button type="submit" [disabled]="busy()"
-                      class="h-10 flex items-center justify-center gap-2 px-6 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-lg font-bold transition-colors cursor-pointer disabled:opacity-60">
+                      class="h-10 flex items-center justify-center gap-2 px-5 rounded-[6px] bg-cv-accent hover:bg-cv-accent-hover text-cv-on-accent text-[13px] font-semibold transition-colors cursor-pointer disabled:opacity-60">
                 @if (busy()) {
-                  <span>SAVING...</span>
+                  <span>Saving…</span>
                 } @else {
-                  <span>{{ agency() ? 'SAVE CHANGES ↗' : 'ONBOARD AGENCY ↗' }}</span>
+                  <span>{{ agency() ? 'Save changes' : 'Add agency' }}</span>
                 }
               </button>
             </div>

@@ -54,7 +54,7 @@ export interface AssignCreatorPayload {
                   {{ camp.status }}
                 </span>
                 @if (b.sharedWithMe) {
-                  <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wide bg-[#5738af] text-[#fff6e8] shrink-0">
+                  <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wide bg-cv-accent text-[#fff6e8] shrink-0">
                     SHARED BY {{ b.sharedByName }}
                   </span>
                 }
@@ -64,7 +64,7 @@ export interface AssignCreatorPayload {
                   </span>
                 }
                 @if ((b.sharedPartners?.length || 0) > 0) {
-                  <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold bg-[#007656]/15 text-cv-green shrink-0">
+                  <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold bg-cv-success-bg text-cv-green shrink-0">
                     Shared with {{ b.sharedPartners!.length }} partner(s)
                   </span>
                 }
@@ -83,12 +83,12 @@ export interface AssignCreatorPayload {
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             @if (b.canContribute) {
               <button type="button" (click)="contributeToCampaign.emit(camp)"
-                      class="h-9 px-3.5 rounded-[4px] bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">
+                      class="h-9 px-3.5 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">
                 + CONTRIBUTE CREATOR &amp; REELS
               </button>
             } @else if (manageableCreators().length > 0 && !b.sharedWithMe) {
               <button type="button" (click)="showAssignForm.set(!showAssignForm())"
-                      class="h-9 px-3.5 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">
+                      class="h-9 px-3.5 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">
                 {{ showAssignForm() ? 'Hide Assign' : '+ ASSIGN CREATOR' }}
               </button>
             }
@@ -98,7 +98,7 @@ export interface AssignCreatorPayload {
                 + Bulk Import Reels
               </button>
               <button type="button" (click)="shareWithPartner.emit(camp)"
-                      class="h-9 px-3.5 rounded-[4px] bg-[#5738af]/15 hover:bg-[#5738af]/25 border border-[#5738af]/50 text-xs font-semibold text-cv-ink cursor-pointer transition-colors">
+                      class="h-9 px-3.5 rounded-[4px] bg-cv-accent/10 hover:bg-cv-accent/20 border border-cv-accent/50 text-xs font-semibold text-cv-ink cursor-pointer transition-colors">
                 Share with Partner
               </button>
               <button type="button" (click)="shareCampaignReport.emit(camp)"
@@ -132,12 +132,12 @@ export interface AssignCreatorPayload {
               <div class="rounded-[4px] bg-cv-card border border-cv-border p-4 space-y-2">
                 <div class="flex items-center justify-between text-xs">
                   <span class="font-headline uppercase text-base font-bold text-cv-ink tracking-[0.02em]">VIEWS MILESTONE</span>
-                  <span class="font-semibold" [ngClass]="gRaw >= 100 ? 'text-cv-green' : 'text-[#f54e26]'">
+                  <span class="font-semibold" [ngClass]="gRaw >= 100 ? 'text-cv-green' : 'text-cv-accent'">
                     {{ st.viewsDelivered.toLocaleString('en-IN') }} / {{ camp.targetViewsGoal.toLocaleString('en-IN') }} ({{ gRaw }}%)
                   </span>
                 </div>
                 <div class="h-2.5 w-full rounded-[2px] bg-cv-well border border-cv-border-soft overflow-hidden">
-                  <div class="h-full transition-all duration-300" [style.width.%]="gPct" [style.background]="gRaw >= 100 ? '#007656' : '#f54e26'"></div>
+                  <div class="h-full transition-all duration-300" [style.width.%]="gPct" [style.background]="gRaw >= 100 ? 'var(--cv-green)' : 'var(--cv-accent)'"></div>
                 </div>
               </div>
             }
@@ -163,7 +163,7 @@ export interface AssignCreatorPayload {
         <div class="rounded-[4px] bg-cv-card border border-cv-border grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-cv-divide tabular-nums">
           <div class="px-5 py-3.5">
             <p class="text-xs text-cv-ink-muted font-medium">Delivered Views</p>
-            <p class="font-headline text-3xl font-bold text-[#f54e26] mt-1 leading-none">{{ compact(st.viewsDelivered) }}</p>
+            <p class="font-headline text-3xl font-bold text-cv-accent mt-1 leading-none">{{ compact(st.viewsDelivered) }}</p>
             <p class="text-[11px] text-cv-ink-subtle mt-1.5">{{ compact(st.totalInteractions) }} likes &amp; comments</p>
           </div>
           <div class="px-5 py-3.5">
@@ -198,7 +198,7 @@ export interface AssignCreatorPayload {
 
         <!-- Inline Assign Creator Panel (Pre-Post Booking) -->
         @if (showAssignForm()) {
-          <form (ngSubmit)="submitAssign()" class="bg-cv-card rounded-[6px] p-5 border border-cv-border-strong shadow-[4px_4px_0px_#f54e26] space-y-3.5 animate-pop-in text-xs">
+          <form (ngSubmit)="submitAssign()" class="bg-cv-card rounded-[6px] p-5 border border-cv-border-strong shadow-[0_12px_32px_var(--cv-shadow-ink)] space-y-3.5 animate-pop-in text-xs">
             <div class="flex items-center justify-between pb-2.5 border-b border-cv-border-soft">
               <div>
                 <h3 class="font-headline uppercase text-lg font-bold text-cv-ink tracking-[0.02em]">ASSIGN CREATOR TO {{ camp.name }}</h3>
@@ -210,7 +210,7 @@ export interface AssignCreatorPayload {
               <div class="lg:col-span-2">
                 <label class="block font-medium text-cv-ink mb-1">Creator</label>
                 <select [ngModel]="assignCreatorId()" (ngModelChange)="onSelectCreatorForAssign($event)" name="assignCid" required
-                        class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink focus:border-[#f54e26] focus:outline-none">
+                        class="w-full h-9 px-2.5 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink focus:border-cv-accent focus:outline-none">
                   <option value="">Select manageable creator...</option>
                   @for (c of manageableCreators(); track c.id) {
                     <option [value]="c.id">{{ c.handle }} — {{ c.name }} ({{ c.followersDisplay || '—' }})</option>
@@ -221,17 +221,17 @@ export interface AssignCreatorPayload {
                 <label class="block font-medium text-cv-ink mb-1">Agreed Fee ({{ currencySymbol() }}, opt)</label>
                 <input [ngModel]="assignCost()" (ngModelChange)="assignCost.set($event)" name="assignCost"
                        type="number" min="0" step="500" placeholder="e.g. 45000"
-                       class="w-full h-9 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink tabular-nums focus:border-[#f54e26] focus:outline-none"/>
+                       class="w-full h-9 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink tabular-nums focus:border-cv-accent focus:outline-none"/>
               </div>
               <div>
                 <label class="block font-medium text-cv-ink mb-1">Expected Reels</label>
                 <input [ngModel]="assignExpected()" (ngModelChange)="assignExpected.set($event)" name="assignExp"
                        type="number" min="1" max="50"
-                       class="w-full h-9 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink tabular-nums focus:border-[#f54e26] focus:outline-none"/>
+                       class="w-full h-9 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink tabular-nums focus:border-cv-accent focus:outline-none"/>
               </div>
               <div>
                 <button type="submit" [disabled]="assigningBusy() || !assignCreatorId()"
-                        class="w-full h-9 px-4 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer disabled:opacity-50 transition-colors">
+                        class="w-full h-9 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer disabled:opacity-50 transition-colors">
                   {{ assigningBusy() ? 'SAVING...' : 'ASSIGN TO CAMPAIGN' }}
                 </button>
               </div>
@@ -239,7 +239,7 @@ export interface AssignCreatorPayload {
             <div>
               <input [ngModel]="assignNotes()" (ngModelChange)="assignNotes.set($event)" name="assignNotes"
                      placeholder="Brief note (optional, e.g. 1x Unboxing Reel + Story link before Nov 28)"
-                     class="w-full h-9 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none"/>
+                     class="w-full h-9 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
             </div>
           </form>
         }
@@ -254,7 +254,7 @@ export interface AssignCreatorPayload {
                     <h2 class="font-headline uppercase text-base font-bold text-cv-ink tracking-[0.02em]">HASHTAG &amp; DISCLOSURE COMPLIANCE</h2>
                     @if (cs.evaluableReels > 0) {
                       <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wide"
-                            [ngClass]="cs.nonCompliantCount === 0 ? 'bg-[#007656] text-[#fff6e8]' : 'bg-[#fabf29] text-[#111111]'">
+                            [ngClass]="cs.nonCompliantCount === 0 ? 'bg-cv-green text-[#fff6e8]' : 'bg-[#fabf29] text-[#111111]'">
                         {{ cs.nonCompliantCount === 0 ? ('All ' + cs.compliantCount + ' Compliant ✓') : (cs.compliantCount + ' / ' + cs.evaluableReels + ' Compliant') }}
                       </span>
                     }
@@ -272,7 +272,7 @@ export interface AssignCreatorPayload {
                       <span class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-cv-ink">ASCI Rule: #ad / #paidpartnership required</span>
                     }
                     @if (cs.nonCompliantCount > 0) {
-                      <span class="text-[#f54e26] font-semibold">
+                      <span class="text-cv-accent font-semibold">
                         {{ cs.nonCompliantCount }} Reel{{ cs.nonCompliantCount === 1 ? '' : 's' }} flagged
                         @if (cs.missingDisclosureCount > 0) { ({{ cs.missingDisclosureCount }} missing disclosure) }
                       </span>
@@ -299,7 +299,7 @@ export interface AssignCreatorPayload {
                         <p class="text-[10px] text-cv-ink-muted">{{ ht.reelsCount }} reel{{ ht.reelsCount === 1 ? '' : 's' }} · {{ ht.engagementRate }}% ER</p>
                       </div>
                       <div class="text-right shrink-0">
-                        <p class="font-headline text-base font-bold text-[#f54e26] leading-none">{{ compact(ht.totalViews) }}</p>
+                        <p class="font-headline text-base font-bold text-cv-accent leading-none">{{ compact(ht.totalViews) }}</p>
                         <p class="text-[9px] uppercase text-cv-ink-subtle">views</p>
                       </div>
                     </div>
@@ -326,7 +326,7 @@ export interface AssignCreatorPayload {
               <p class="text-xs text-cv-ink-muted">No creators assigned to this campaign yet.</p>
               @if (manageableCreators().length > 0) {
                 <button type="button" (click)="showAssignForm.set(true)"
-                        class="h-8 px-4 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase text-sm font-bold cursor-pointer">
+                        class="h-8 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase text-sm font-bold cursor-pointer">
                   + ASSIGN CREATOR TO CAMPAIGN
                 </button>
               }
@@ -339,15 +339,15 @@ export interface AssignCreatorPayload {
                     @if (row.creator.avatarUrl) {
                       <img [src]="row.creator.avatarUrl" [alt]="row.creator.name + ' profile avatar'" width="40" height="40" loading="lazy" (error)="row.creator.avatarUrl = null" class="w-10 h-10 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                     } @else {
-                      <div class="w-10 h-10 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold text-base flex items-center justify-center shrink-0">
+                      <div class="w-10 h-10 rounded-[4px] bg-cv-accent text-[#fff6e8] font-headline font-bold text-base flex items-center justify-center shrink-0">
                         {{ row.creator.name.substring(0, 2).toUpperCase() }}
                       </div>
                     }
                     <div class="min-w-0">
                       <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-headline uppercase text-lg font-bold text-cv-ink hover:text-[#f54e26] truncate transition-colors">{{ row.creator.name }}</span>
+                        <span class="font-headline uppercase text-lg font-bold text-cv-ink hover:text-cv-accent truncate transition-colors">{{ row.creator.name }}</span>
                         <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase tracking-wide"
-                              [ngClass]="row.status === 'POSTED' ? 'bg-[#007656] text-[#fff6e8]' : 'bg-[#fabf29] text-[#111111]'">
+                              [ngClass]="row.status === 'POSTED' ? 'bg-cv-green text-[#fff6e8]' : 'bg-[#fabf29] text-[#111111]'">
                           {{ row.status === 'POSTED' ? 'Posted' : 'Pending Deliverable' }}
                         </span>
                         @if (row.creator.sourceType === 'AGENCY' && row.creator.agencyName) {
@@ -357,7 +357,7 @@ export interface AssignCreatorPayload {
                         }
                       </div>
                       <p class="text-xs text-cv-ink-muted truncate tabular-nums">
-                        <span class="text-[#f54e26] font-medium">{{ row.creator.handle }}</span>
+                        <span class="text-cv-accent font-medium">{{ row.creator.handle }}</span>
                         • {{ row.creator.followersDisplay || '—' }} followers
                         @if (row.assignment?.notes) { • {{ row.assignment!.notes }} }
                       </p>
@@ -366,7 +366,7 @@ export interface AssignCreatorPayload {
 
                   <div class="flex flex-wrap items-center gap-5 shrink-0 tabular-nums text-xs">
                     <div class="text-center">
-                      <p class="font-headline text-base font-bold text-[#f54e26]">{{ compact(row.viewsCount) }}</p>
+                      <p class="font-headline text-base font-bold text-cv-accent">{{ compact(row.viewsCount) }}</p>
                       <p class="text-[10px] uppercase text-cv-ink-muted">Views</p>
                     </div>
                     <div class="text-center">
@@ -385,7 +385,7 @@ export interface AssignCreatorPayload {
                     </div>
                     <div class="flex items-center gap-1.5">
                       <button type="button" (click)="openCreator.emit(row.creator)"
-                              class="h-8 px-3 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] text-xs font-bold cursor-pointer transition-colors">
+                              class="h-8 px-3 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] text-xs font-bold cursor-pointer transition-colors">
                         Insights &amp; Reels →
                       </button>
                       @if (isManageableCreator(row.creator) && row.assignment) {
@@ -422,15 +422,18 @@ export interface AssignCreatorPayload {
                     @if (r.thumbnailUrl) {
                       <img [src]="r.thumbnailUrl" [alt]="displayTitle(r) + ' Instagram Reel thumbnail'" width="44" height="44" loading="lazy" (error)="r.thumbnailUrl = ''" class="w-11 h-11 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                     } @else {
-                      <div class="w-11 h-11 rounded-[4px] bg-cv-control text-[#f54e26] font-headline text-xs font-bold flex items-center justify-center shrink-0">REEL</div>
+                      <div class="w-11 h-11 rounded-[4px] bg-cv-control text-cv-accent font-headline text-xs font-bold flex items-center justify-center shrink-0">REEL</div>
                     }
                     <div class="min-w-0">
                       <div class="flex items-center gap-2 flex-wrap">
-                        <p class="text-sm font-bold text-cv-ink truncate hover:text-[#f54e26] transition-colors">{{ displayTitle(r) }}</p>
+                        <p class="text-sm font-bold text-cv-ink truncate hover:text-cv-accent transition-colors">{{ displayTitle(r) }}</p>
                         @let comp = b.deliverableCompliance?.[r.id];
+                        @if (comp?.containsProfanity) {
+                          <span class="px-1.5 py-0.5 rounded-[3px] bg-[#fabf29]/20 text-cv-gold border border-[#fabf29]/40 text-[10px] font-bold">Language review</span>
+                        }
                         @if (comp?.hasRules) {
                           @if (comp!.status === 'COMPLIANT') {
-                            <span class="px-1.5 py-0.5 rounded-[3px] bg-[#007656]/20 text-cv-green border border-[#007656]/30 text-[10px] font-bold uppercase tracking-wide">✓ Compliant</span>
+                            <span class="px-1.5 py-0.5 rounded-[3px] bg-cv-success-bg text-cv-green border border-cv-green/40 text-[10px] font-bold uppercase tracking-wide">✓ Compliant</span>
                           } @else if (comp!.status === 'NO_CAPTION') {
                             <span class="px-1.5 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-cv-ink-subtle text-[10px] font-medium">Caption pending sync</span>
                           } @else {
@@ -447,14 +450,14 @@ export interface AssignCreatorPayload {
                         }
                       </div>
                       <p class="text-xs text-cv-ink-muted truncate tabular-nums">
-                        <span class="text-[#f54e26]">{{ r.creatorHandle }}</span> • {{ reelMeta(r) }}
+                        <span class="text-cv-accent">{{ r.creatorHandle }}</span> • {{ reelMeta(r) }}
                       </p>
                       @let rTags = reelTags(r);
                       @if (rTags.length > 0) {
                         <div class="flex flex-wrap gap-1 mt-1">
                           @for (tag of rTags.slice(0, 5); track tag) {
                             <span class="px-1.5 py-0.2 rounded-[2px] text-[10px] font-medium"
-                                  [ngClass]="isDisclosureTag(tag) ? 'bg-[#007656]/15 text-cv-green' : 'bg-cv-well border border-cv-border-soft text-cv-ink-muted'">
+                                  [ngClass]="isDisclosureTag(tag) ? 'bg-cv-success-bg text-cv-green' : 'bg-cv-well border border-cv-border-soft text-cv-ink-muted'">
                               {{ tag }}
                             </span>
                           }
@@ -465,7 +468,7 @@ export interface AssignCreatorPayload {
 
                   <div class="flex flex-wrap items-center gap-5 shrink-0 tabular-nums text-xs">
                     <div class="text-center">
-                      <p class="font-headline text-base font-bold text-[#f54e26]">{{ (r.viewsCount || 0).toLocaleString('en-IN') }}</p>
+                      <p class="font-headline text-base font-bold text-cv-accent">{{ (r.viewsCount || 0).toLocaleString('en-IN') }}</p>
                       <p class="text-[10px] uppercase text-cv-ink-muted">Views</p>
                     </div>
                     <div class="text-center">
@@ -484,7 +487,7 @@ export interface AssignCreatorPayload {
                     }
                     <div class="flex items-center gap-1.5">
                       <button type="button" (click)="openReel.emit(r)"
-                              class="h-8 px-3 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] text-xs font-bold cursor-pointer transition-colors">
+                              class="h-8 px-3 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] text-xs font-bold cursor-pointer transition-colors">
                         Live Insights
                       </button>
                       @if (safeExternalUrl(r.reelUrl, true); as safeLink) {
@@ -503,7 +506,7 @@ export interface AssignCreatorPayload {
       </section>
     } @else {
       <div class="py-20 flex flex-col items-center justify-center gap-3 text-sm text-cv-ink-muted">
-        <svg class="w-6 h-6 animate-spin text-[#f54e26]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+        <svg class="w-6 h-6 animate-spin text-cv-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
         <span>Loading campaign workspace...</span>
       </div>
     }
@@ -599,8 +602,8 @@ export class CampaignDetailViewComponent implements OnChanges {
 
   statusClass(status: string): string {
     switch ((status || '').toUpperCase()) {
-      case 'ACTIVE': return 'bg-[#007656] text-[#fff6e8]';
-      case 'PLANNING': return 'bg-[#5738af] text-[#fff6e8]';
+      case 'ACTIVE': return 'bg-cv-green text-[#fff6e8]';
+      case 'PLANNING': return 'bg-cv-accent text-[#fff6e8]';
       case 'COMPLETED': return 'bg-cv-ink text-cv-ink-inverse';
       default: return 'bg-[#fabf29] text-[#111111]';
     }

@@ -24,7 +24,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "SYSTEM_ADMIN",
             "BRAND_MANAGER",
             "AGENCY_MANAGER",
-            "CREATOR"
+            "CREATOR",
+            "PENDING_ONBOARDING"
     );
 
     private final JwtService jwtService;

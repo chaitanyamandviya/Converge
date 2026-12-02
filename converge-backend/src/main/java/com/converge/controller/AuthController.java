@@ -70,6 +70,18 @@ public class AuthController {
         return ResponseEntity.ok(authService.googleSignIn(idToken, accessToken, accountType, workspaceName, mode));
     }
 
+    @PostMapping("/onboard")
+    public ResponseEntity<?> onboard(@RequestBody(required = false) Map<String, String> body, Authentication auth) {
+        if (auth == null || auth.getName() == null) {
+            return ResponseEntity.status(401).body(Map.of("error", "Authentication required."));
+        }
+        return ResponseEntity.ok(authService.completeOnboarding(
+                auth.getName(),
+                optString(body, "accountType"),
+                optString(body, "workspaceName")
+        ));
+    }
+
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody(required = false) Map<String, String> body) {
         String email = optString(body, "email");

@@ -9,6 +9,7 @@ import com.converge.repository.BrandAgencyLinkRepository;
 import com.converge.repository.BrandRepository;
 import com.converge.repository.UserRepository;
 import com.converge.security.JwtService;
+import com.converge.v2.service.V2WorkspaceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -46,6 +47,7 @@ public class AuthService {
     private final String googleClientId;
     private final RestClient googleClient;
     private final RestClient googleUserInfoClient;
+    private V2WorkspaceService v2WorkspaceService;
 
     public AuthService(
             UserRepository userRepository,
@@ -170,6 +172,11 @@ public class AuthService {
         this.googleUserInfoClient = googleUserInfoClient;
     }
 
+    @Autowired
+    public void setV2WorkspaceService(V2WorkspaceService v2WorkspaceService) {
+        this.v2WorkspaceService = v2WorkspaceService;
+    }
+
     private static RestClient buildGoogleRestClient(String baseUrl) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
@@ -191,6 +198,7 @@ public class AuthService {
     public static String accountTypeForRole(String role) {
         if ("SYSTEM_ADMIN".equalsIgnoreCase(role)) return "ADMIN";
         if ("AGENCY_MANAGER".equalsIgnoreCase(role)) return "AGENCY";
+        if ("PENDING_ONBOARDING".equalsIgnoreCase(role) || "CREATOR".equalsIgnoreCase(role)) return "UNASSIGNED";
         return "BRAND";
     }
 
@@ -238,12 +246,12 @@ public class AuthService {
                 ? agencyRepository.findByContactEmailIgnoreCase(normalizedEmail)
                 : List.of();
 
-        // Determine final persona (default BRAND when omitted unless only an agency invite matches)
+        // Existing workspace assignments determine access; unassigned accounts choose after authentication.
         String resolvedType = requestedType;
         if (resolvedType == null) {
             if (!assignedAgencies.isEmpty() && assignedBrands.isEmpty()) {
                 resolvedType = "AGENCY";
-            } else {
+            } else if (!assignedBrands.isEmpty()) {
                 resolvedType = "BRAND";
             }
         }
@@ -265,7 +273,7 @@ public class AuthService {
                         "BRAND"
                 );
             }
-        } else {
+        } else if ("AGENCY".equals(resolvedType)) {
             if (!assignedAgencies.isEmpty()) {
                 boolean hasTokenGate = assignedAgencies.stream()
                         .anyMatch(a -> a.getActivationToken() != null && !a.getActivationToken().isBlank());
@@ -286,7 +294,7 @@ public class AuthService {
             }
         }
 
-        boolean selfServeWorkspace = !cleanWorkspaceName.isEmpty()
+        boolean selfServeWorkspace = resolvedType != null && !cleanWorkspaceName.isEmpty()
                 && (("BRAND".equals(resolvedType) && assignedBrands.isEmpty())
                 || ("AGENCY".equals(resolvedType) && assignedAgencies.isEmpty()));
         if (selfServeWorkspace && (cleanWorkspaceName.length() < 2 || cleanWorkspaceName.length() > 120)) {
@@ -297,8 +305,8 @@ public class AuthService {
         user.setName(cleanName);
         user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(password));
-        user.setRole("AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER");
-        user.setVerified(verifiedByInviteToken || verifiedByPartnerInvite || selfServeWorkspace);
+        user.setRole(resolvedType == null ? "PENDING_ONBOARDING" : ("AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER"));
+        user.setVerified(verifiedByInviteToken || verifiedByPartnerInvite || selfServeWorkspace || resolvedType == null);
         user = userRepository.save(user);
 
         if ("BRAND".equals(resolvedType)) {
@@ -308,7 +316,7 @@ public class AuthService {
                 Brand created = provisionSelfServeBrand(user, cleanWorkspaceName);
                 attachPendingPartnerLinksForBrand(user.getEmail(), created.getId());
             }
-        } else {
+        } else if ("AGENCY".equals(resolvedType)) {
             if (!assignedAgencies.isEmpty()) {
                 syncManagerAgencies(user);
                 for (Agency ag : agencyRepository.findByContactEmailIgnoreCase(user.getEmail())) {
@@ -322,6 +330,63 @@ public class AuthService {
 
         String token = jwtService.generateToken(user);
         return authResponse(user, token);
+    }
+
+    @Transactional
+    public Map<String, Object> completeOnboarding(String email, String accountTypeRaw, String workspaceNameRaw) {
+        String accountType = normalizeAccountType(accountTypeRaw);
+        String workspaceName = workspaceNameRaw != null ? workspaceNameRaw.trim() : "";
+        if (accountType == null) {
+            throw new IllegalArgumentException("Choose the manager access you need to continue.");
+        }
+        if (workspaceName.length() < 2 || workspaceName.length() > 120) {
+            throw new IllegalArgumentException("Workspace name must be between 2 and 120 characters.");
+        }
+
+        User user = userRepository.findByEmailIgnoreCase(email != null ? email.trim() : "")
+                .orElseThrow(() -> new IllegalArgumentException("User account could not be found."));
+        if (!"PENDING_ONBOARDING".equalsIgnoreCase(user.getRole())) {
+            throw new IllegalArgumentException("This account already has assigned workspace access.");
+        }
+
+        List<Brand> assignedBrands = brandRepository.findByManagerEmailIgnoreCase(user.getEmail());
+        List<Agency> assignedAgencies = agencyRepository != null
+                ? agencyRepository.findByContactEmailIgnoreCase(user.getEmail())
+                : List.of();
+        if ("BRAND".equals(accountType) && !assignedAgencies.isEmpty() && assignedBrands.isEmpty()) {
+            throw new IllegalArgumentException("An agency workspace is already assigned to this account.");
+        }
+        if ("AGENCY".equals(accountType) && !assignedBrands.isEmpty() && assignedAgencies.isEmpty()) {
+            throw new IllegalArgumentException("A brand workspace is already assigned to this account.");
+        }
+        if ("AGENCY".equals(accountType) && agencyRepository == null) {
+            throw new IllegalArgumentException("Agency workspace setup is unavailable right now.");
+        }
+
+        user.setRole("AGENCY".equals(accountType) ? "AGENCY_MANAGER" : "BRAND_MANAGER");
+        user.setVerified(true);
+        user = userRepository.save(user);
+
+        if ("AGENCY".equals(accountType)) {
+            if (assignedAgencies.isEmpty()) {
+                Agency created = provisionSelfServeAgency(user, workspaceName);
+                attachPendingPartnerLinksForAgency(user.getEmail(), created.getId());
+            } else {
+                syncManagerAgencies(user);
+            }
+        } else if (assignedBrands.isEmpty()) {
+            Brand created = provisionSelfServeBrand(user, workspaceName);
+            attachPendingPartnerLinksForBrand(user.getEmail(), created.getId());
+        } else {
+            syncManagerBrands(user);
+        }
+
+        syncUserWorkspacesAndLinks(user);
+        if (v2WorkspaceService == null) {
+            throw new IllegalStateException("Workspace onboarding is unavailable right now.");
+        }
+        v2WorkspaceService.createWorkspaceForOnboarding(user, accountType, workspaceName);
+        return authResponse(user, jwtService.generateToken(user));
     }
 
     public Map<String, Object> login(String email, String password) {
@@ -507,7 +572,11 @@ public class AuthService {
                 boolean hasAssignedAgencies = agencyRepository != null && !agencyRepository.findByContactEmailIgnoreCase(finalEmail).isEmpty();
                 String resolvedType = requestedType;
                 if (resolvedType == null) {
-                    resolvedType = (hasAssignedAgencies && !hasAssignedBrands) ? "AGENCY" : "BRAND";
+                    if (hasAssignedAgencies && !hasAssignedBrands) {
+                        resolvedType = "AGENCY";
+                    } else if (hasAssignedBrands) {
+                        resolvedType = "BRAND";
+                    }
                 } else if ("BRAND".equals(resolvedType) && hasAssignedAgencies && !hasAssignedBrands) {
                     throw new AccountTypeMismatchException(
                             "An Agency workspace is already provisioned for this email. Switch to Agency login to continue.",
@@ -521,7 +590,9 @@ public class AuthService {
                             "AGENCY"
                     );
                 }
-                role = "AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER";
+                role = resolvedType == null
+                        ? "PENDING_ONBOARDING"
+                        : ("AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER");
             }
             User created = new User();
             created.setEmail(finalEmail);

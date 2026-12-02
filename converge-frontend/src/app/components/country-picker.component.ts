@@ -81,7 +81,7 @@ export function enforcePhoneKeydown(event: KeyboardEvent, currentDigits: string,
         [attr.aria-expanded]="open()"
         aria-haspopup="listbox"
         aria-label="Country dialing code"
-        class="h-7 px-2 rounded-[3px] bg-cv-control hover:bg-cv-control-hover border border-cv-border text-xs font-medium text-cv-ink flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap focus:outline-none focus:border-[#f54e26]">
+        class="h-7 px-2 rounded-[3px] bg-cv-control hover:bg-cv-control-hover border border-cv-border text-xs font-medium text-cv-ink flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap focus:outline-none focus:border-cv-accent">
         <span class="tabular-nums">{{ selected().label }}</span>
         <svg class="w-3 h-3 text-cv-ink-muted transition-transform duration-150"
              [class.rotate-180]="open()"
@@ -93,7 +93,7 @@ export function enforcePhoneKeydown(event: KeyboardEvent, currentDigits: string,
       @if (open()) {
         <div
           role="listbox"
-          class="absolute left-0 top-full mt-1.5 w-44 max-h-56 overflow-y-auto rounded-[4px] bg-cv-card border border-cv-border-strong shadow-[4px_4px_0px_#f54e26] py-1 z-50">
+          class="absolute left-0 top-full mt-1.5 w-44 max-h-56 overflow-y-auto rounded-[4px] bg-cv-card border border-cv-border-strong shadow-[0_12px_32px_var(--cv-shadow-ink)] py-1 z-50">
           @for (c of countries; track c.iso) {
             <button
               type="button"

@@ -58,6 +58,14 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
         String remoteAddr = request.getRemoteAddr();
         String clientKey = (remoteAddr != null && !remoteAddr.isBlank() ? remoteAddr : "unknown") + "|" + uri;
+        if (!counters.containsKey(clientKey) && counters.size() >= MAX_TRACKED_KEYS) {
+            response.setStatus(429);
+            response.setHeader("Retry-After", "60");
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.getWriter().write("{\"error\":\"Authentication is temporarily busy. Please try again shortly.\"}");
+            return;
+        }
         WindowCounter counter = counters.compute(clientKey, (k, existing) -> {
             if (existing == null || now - existing.windowStartMs >= windowMs) {
                 return new WindowCounter(now);
@@ -85,7 +93,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         }
         counters.entrySet().removeIf(entry -> now - entry.getValue().windowStartMs >= windowMs);
         if (counters.size() >= MAX_TRACKED_KEYS) {
-            counters.clear();
+            // Do not clear live windows: that would reset limits under load.
+            // Reject new keys until expired entries are naturally removed.
         }
     }
 

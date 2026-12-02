@@ -1,190 +1,219 @@
-import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { LucideX } from '@lucide/angular';
+import { AdminBreadcrumb, AdminKumoShellComponent } from '../components/admin-kumo-shell.component';
+import { ConfirmModalComponent } from '../components/confirm-modal.component';
 import { Agency, ApiService, Brand } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { SeoService } from '../services/seo.service';
-import { AppHeaderComponent } from '../components/app-header.component';
-import { AppFooterComponent } from '../components/app-footer.component';
-import { ThemeToggleComponent } from '../components/theme-toggle.component';
-import { ConfirmModalComponent } from '../components/confirm-modal.component';
 
 @Component({
   selector: 'app-admin-agency-details',
   standalone: true,
-  imports: [CommonModule, FormsModule, AppHeaderComponent, AppFooterComponent, ThemeToggleComponent, ConfirmModalComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CommonModule, FormsModule, AdminKumoShellComponent, ConfirmModalComponent, LucideX],
+  styles: [`
+    .km-tile { background: var(--km-tile); }
+    .km-row-btn { transition: background-color 140ms ease; }
+    .km-row-btn:hover { background: var(--km-hover); }
+    .km-primary-btn { background: var(--km-primary); color: var(--km-primary-ink); transition: background-color 140ms ease; }
+    .km-primary-btn:hover { background: var(--km-primary-hover); }
+    .km-border { border-color: var(--km-border); }
+    .km-border-med { border-color: var(--km-border-med); }
+    .km-text { color: var(--km-text); }
+    .km-muted { color: var(--km-muted); }
+    .km-input {
+      background: var(--km-bg);
+      border-color: var(--km-border-med);
+      color: var(--km-text);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .km-input:focus {
+      outline: none;
+      border-color: var(--km-ring-border);
+      box-shadow: 0 0 0 3px var(--km-ring);
+    }
+    .km-fade { animation: kmFade 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes kmFade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+  `],
   template: `
-    <div class="bg-cv-canvas text-cv-ink font-body antialiased min-h-screen flex flex-col">
-      <app-header [elevated]="true" brandLink="/admin">
-        <div header-right class="flex items-center gap-2.5 shrink-0">
-          <app-theme-toggle />
-          <button type="button" (click)="goBack()"
-                  class="h-8.5 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border text-xs font-semibold text-cv-ink cursor-pointer transition-colors">
-            ← Back to Registry
-          </button>
-        </div>
-      </app-header>
+    <app-admin-kumo-shell
+      activeNav="agencies"
+      [breadcrumbs]="breadcrumbs()"
+      (signOutRequest)="logout()">
 
-      <main class="flex-1 w-full max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-10 py-6">
-        @if (loading()) {
-          <div class="py-20 text-center text-sm text-cv-ink-muted">Loading standalone agency details...</div>
-        } @else if (agency(); as ag) {
-          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 mb-6 border-b border-cv-border">
+      @if (loading()) {
+        <div class="w-full max-w-[920px] space-y-6">
+          <div class="space-y-2"><div class="km-skeleton h-6 w-48"></div><div class="km-skeleton h-3.5 w-32"></div></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="km-skeleton h-20 rounded-[8px]"></div>
+            <div class="km-skeleton h-20 rounded-[8px]"></div>
+            <div class="km-skeleton h-20 rounded-[8px]"></div>
+          </div>
+          <div class="km-skeleton h-64 rounded-[8px]"></div>
+        </div>
+      } @else if (agency(); as ag) {
+        <div class="w-full max-w-[920px] space-y-7 km-fade">
+          <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div class="flex items-center gap-2 mb-1.5">
-                <span class="px-2 py-0.5 rounded-[3px] bg-[#5738af] text-[#fff6e8] text-[10px] font-bold uppercase tracking-wider">STANDALONE AGENCY</span>
-                <span class="text-xs font-mono text-cv-ink-muted">{{ ag.code }}</span>
-                <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-bold uppercase"
-                      [ngClass]="ag.status === 'DRAFT' ? 'bg-[#fabf29] text-[#111111]' : 'bg-[#007656] text-[#fff6e8]'">
-                  {{ ag.status }}
-                </span>
-              </div>
-              <h1 class="font-headline uppercase text-3xl sm:text-4xl font-bold text-cv-ink leading-none">{{ ag.name }}</h1>
+              <h1 class="text-[22px] font-semibold tracking-[-0.02em]">{{ ag.name }}</h1>
+              <p class="text-[13px] km-muted mt-0.5">
+                {{ ag.status === 'DRAFT' ? 'Draft' : 'Active' }} · {{ ag.code }}
+              </p>
             </div>
             <div class="flex items-center gap-2">
               @if (ag.status === 'DRAFT') {
                 <button type="button" (click)="activateAgency()" [disabled]="saving()"
-                        class="h-9 px-4 rounded-[4px] bg-[#007656] hover:bg-[#008e68] text-[#fff6e8] text-xs font-semibold cursor-pointer">
-                  Activate Workspace
+                        class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer disabled:opacity-50">
+                  Activate
                 </button>
               }
               <button type="button" (click)="showDeleteConfirm.set(true)"
-                      class="h-9 px-4 rounded-[4px] bg-cv-danger-bg border border-[#ff5c5c]/40 text-cv-danger-ink text-xs font-semibold cursor-pointer">
-                Delete Agency
+                      class="h-8 px-3 rounded-[8px] border km-border-med text-[13px] text-cv-danger-ink cursor-pointer km-row-btn">
+                Delete
               </button>
             </div>
           </div>
 
           @if (banner(); as msg) {
-            <div class="mb-4 px-3.5 py-2.5 rounded-[4px] border text-xs font-medium"
-                 [ngClass]="msg.type === 'error' ? 'bg-cv-danger-bg border-[#ff5c5c]/40 text-cv-danger-ink' : 'bg-cv-success-bg border-[#007656] text-cv-success-ink'">
-              {{ msg.text }}
+            <div class="px-3.5 py-2.5 rounded-[8px] border text-[12.5px] flex items-center justify-between gap-3"
+                 [ngClass]="msg.type === 'error' ? 'border-cv-danger-ink/30 text-cv-danger-ink' : 'km-border-med km-tile km-text'">
+              <span>{{ msg.text }}</span>
+              <button type="button" (click)="banner.set(null)" class="opacity-60 hover:opacity-100 cursor-pointer">
+                <svg lucideX [size]="14" [strokeWidth]="1.75"></svg>
+              </button>
             </div>
           }
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section class="lg:col-span-7 bg-cv-card rounded-[6px] border border-cv-border p-5">
-              <h2 class="font-headline uppercase text-xl font-bold mb-4 pb-2.5 border-b border-cv-border-soft">AGENCY PROFILE &amp; MANAGER</h2>
-              <form (ngSubmit)="saveDetails()" class="space-y-3.5">
-                <div>
-                  <label class="block text-xs font-medium text-cv-ink mb-1">Agency organization name</label>
-                  <input [(ngModel)]="form.name" name="name" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink outline-none focus:border-[#5738af]"/>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label class="block text-xs font-medium text-cv-ink mb-1">Manager name</label>
-                    <input [(ngModel)]="form.contactName" name="contactName" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink outline-none focus:border-[#5738af]"/>
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-cv-ink mb-1">Manager email</label>
-                    <input [(ngModel)]="form.contactEmail" name="contactEmail" type="email" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink outline-none focus:border-[#5738af]"/>
-                  </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label class="block text-xs font-medium text-cv-ink mb-1">Contact number</label>
-                    <input [(ngModel)]="form.contactNumber" name="contactNumber" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink outline-none focus:border-[#5738af]"/>
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-cv-ink mb-1">Region</label>
-                    <input [(ngModel)]="form.region" name="region" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink outline-none focus:border-[#5738af]"/>
-                  </div>
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-cv-ink mb-1">Role / specialty badge</label>
-                  <input [(ngModel)]="form.roleBadge" name="roleBadge" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink outline-none focus:border-[#5738af]"/>
-                </div>
-                <div class="pt-3 border-t border-cv-border-soft flex justify-end">
-                  <button type="submit" [disabled]="saving()"
-                          class="h-10 px-6 rounded-[4px] bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-lg font-bold cursor-pointer disabled:opacity-60">
-                    {{ saving() ? 'SAVING...' : 'SAVE CHANGES' }}
-                  </button>
-                </div>
-              </form>
-            </section>
-
-            <section class="lg:col-span-5 bg-cv-card rounded-[6px] border border-cv-border p-5 space-y-4">
-              <h2 class="font-headline uppercase text-xl font-bold pb-2.5 border-b border-cv-border-soft">WORKSPACE SNAPSHOT</h2>
-              <div class="grid grid-cols-2 gap-3 tabular-nums">
-                <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border">
-                  <span class="block text-[11px] text-cv-ink-muted">Roster Creators</span>
-                  <span class="font-headline text-2xl font-bold">{{ stats().totalCreators }}</span>
-                </div>
-                <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border">
-                  <span class="block text-[11px] text-cv-ink-muted">Tracked Reels</span>
-                  <span class="font-headline text-2xl font-bold">{{ stats().totalReels }}</span>
-                </div>
-                <div class="p-3 rounded-[4px] bg-cv-well border border-cv-border col-span-2">
-                  <span class="block text-[11px] text-cv-ink-muted">Connected Partner Brands</span>
-                  <span class="font-headline text-2xl font-bold text-[#5738af]">{{ connectedBrands().length }}</span>
-                </div>
-              </div>
-              @if (connectedBrands().length > 0) {
-                <div class="space-y-2 pt-2">
-                  <div class="text-xs font-semibold text-cv-ink-muted uppercase tracking-wider">Active Brand Partnerships</div>
-                  @for (b of connectedBrands(); track b.id) {
-                    <div class="px-3 py-2 rounded-[4px] bg-cv-well border border-cv-border flex items-center justify-between text-xs">
-                      <span class="font-semibold text-cv-ink">{{ b.name }}</span>
-                      <span class="font-mono text-cv-ink-muted">{{ b.code }}</span>
-                    </div>
-                  }
-                </div>
-              }
-            </section>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+            <div class="p-4 rounded-[8px] km-tile">
+              <div class="text-[12px] km-muted">Creators</div>
+              <div class="text-[22px] font-semibold mt-1 tracking-tight">{{ stats().totalCreators }}</div>
+            </div>
+            <div class="p-4 rounded-[8px] km-tile">
+              <div class="text-[12px] km-muted">Deliverables</div>
+              <div class="text-[22px] font-semibold mt-1 tracking-tight">{{ stats().totalReels }}</div>
+            </div>
+            <div class="p-4 rounded-[8px] km-tile">
+              <div class="text-[12px] km-muted">Partner brands</div>
+              <div class="text-[22px] font-semibold mt-1 tracking-tight">{{ connectedBrands().length }}</div>
+            </div>
           </div>
-        } @else {
-          <div class="py-20 text-center text-sm text-cv-ink-muted">Agency workspace not found.</div>
-        }
-      </main>
+
+          <form (ngSubmit)="saveDetails()" class="p-6 rounded-[8px] border km-border space-y-4 text-[13px]">
+            <h2 class="text-[14px] font-medium">Profile &amp; manager</h2>
+
+            <label class="block space-y-1.5">
+              <span class="km-muted">Agency name</span>
+              <input [(ngModel)]="form.name" name="name" class="w-full h-10 px-3 rounded-[6px] border km-input" />
+            </label>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <label class="block space-y-1.5">
+                <span class="km-muted">Manager name</span>
+                <input [(ngModel)]="form.contactName" name="contactName" class="w-full h-10 px-3 rounded-[6px] border km-input" />
+              </label>
+              <label class="block space-y-1.5">
+                <span class="km-muted">Manager email</span>
+                <input [(ngModel)]="form.contactEmail" name="contactEmail" type="email" class="w-full h-10 px-3 rounded-[6px] border km-input" />
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <label class="block space-y-1.5">
+                <span class="km-muted">Contact number</span>
+                <input [(ngModel)]="form.contactNumber" name="contactNumber" class="w-full h-10 px-3 rounded-[6px] border km-input" />
+              </label>
+              <label class="block space-y-1.5">
+                <span class="km-muted">Region</span>
+                <input [(ngModel)]="form.region" name="region" class="w-full h-10 px-3 rounded-[6px] border km-input" />
+              </label>
+            </div>
+
+            <label class="block space-y-1.5">
+              <span class="km-muted">Specialty</span>
+              <input [(ngModel)]="form.roleBadge" name="roleBadge" class="w-full h-10 px-3 rounded-[6px] border km-input" />
+            </label>
+
+            <div class="pt-2 flex justify-end">
+              <button type="submit" [disabled]="saving()"
+                      class="h-8 px-4 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer disabled:opacity-50">
+                {{ saving() ? 'Saving…' : 'Save changes' }}
+              </button>
+            </div>
+          </form>
+
+          @if (connectedBrands().length > 0) {
+            <div class="space-y-2.5">
+              <h2 class="text-[13px] font-medium">Partner brands</h2>
+              <div class="divide-y border-t border-b km-border">
+                @for (b of connectedBrands(); track b.id) {
+                  <div class="py-3 px-1 flex items-center justify-between text-[13px] km-border">
+                    <span class="font-medium">{{ b.name }}</span>
+                    <span class="km-muted">{{ b.code }}</span>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="w-full max-w-[460px] mx-auto my-16 p-7 rounded-[8px] border km-border text-center space-y-3">
+          <h1 class="text-[18px] font-semibold">{{ loadError() ? 'Could not load this agency' : 'Agency workspace not found' }}</h1>
+          <p class="text-[13px] km-muted">{{ loadError() || 'This workspace may have been removed or you may not have access.' }}</p>
+          @if (loadError()) {
+            <button type="button" (click)="load()" class="h-9 px-4 rounded-[6px] border km-border-med text-[13px]">Try again</button>
+          }
+        </div>
+      }
 
       <app-confirm-modal
         [open]="showDeleteConfirm()"
-        title="Delete standalone agency?"
-        message="This removes the agency workspace, its roster, and revokes all active brand collaborations."
-        confirmLabel="Delete Agency"
+        title="Delete agency workspace?"
+        message="This removes the agency workspace and revokes its active brand collaborations."
+        confirmLabel="Delete agency"
+        [busy]="deleting()"
+        busyLabel="Deleting…"
         cancelLabel="Cancel"
         tone="danger"
         (confirm)="confirmDelete()"
         (cancel)="showDeleteConfirm.set(false)">
       </app-confirm-modal>
-
-      <app-footer></app-footer>
-    </div>
+    </app-admin-kumo-shell>
   `
 })
 export class AdminAgencyDetailsComponent implements OnInit {
-  loading = signal(true);
-  saving = signal(false);
-  agency = signal<Agency | null>(null);
-  connectedBrands = signal<Brand[]>([]);
-  stats = signal({ totalCreators: 0, totalReels: 0 });
-  banner = signal<{ type: 'error' | 'success'; text: string } | null>(null);
-  showDeleteConfirm = signal(false);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly seo = inject(SeoService);
 
-  form = {
-    name: '',
-    contactName: '',
-    contactEmail: '',
-    contactNumber: '',
-    region: '',
-    roleBadge: ''
-  };
+  readonly loading = signal(true);
+  readonly loadError = signal('');
+  readonly deleting = signal(false);
+  readonly saving = signal(false);
+  readonly agency = signal<Agency | null>(null);
+  readonly connectedBrands = signal<Brand[]>([]);
+  readonly stats = signal({ totalCreators: 0, totalReels: 0 });
+  readonly banner = signal<{ type: 'error' | 'success'; text: string } | null>(null);
+  readonly showDeleteConfirm = signal(false);
 
+  readonly breadcrumbs = computed<AdminBreadcrumb[]>(() => [
+    { label: 'Account home', route: ['/admin'] },
+    { label: 'Agencies', route: ['/admin/agencies'] },
+    { label: this.agency()?.name || 'Agency' }
+  ]);
+
+  form = { name: '', contactName: '', contactEmail: '', contactNumber: '', region: '', roleBadge: '' };
   private agencyId = '';
-
-  constructor(
-    private route: ActivatedRoute,
-    private router: Router,
-    private api: ApiService,
-    public auth: AuthService,
-    private seo: SeoService
-  ) {}
 
   ngOnInit(): void {
     this.seo.update({
       title: 'Agency Details | Converge Admin',
-      description: 'Internal standalone agency workspace management view.',
+      description: 'Internal agency workspace management.',
       path: '/admin/agencies',
       robots: 'noindex, nofollow'
     });
@@ -196,10 +225,11 @@ export class AdminAgencyDetailsComponent implements OnInit {
     this.load();
   }
 
-  load() {
+  load(): void {
     this.loading.set(true);
+    this.loadError.set('');
     this.api.getAgencyOverview(this.agencyId).subscribe({
-      next: (res) => {
+      next: res => {
         this.agency.set(res.agency);
         this.connectedBrands.set(res.connectedBrands || []);
         this.stats.set({ totalCreators: res.stats?.totalCreators || 0, totalReels: res.stats?.totalReels || 0 });
@@ -213,54 +243,59 @@ export class AdminAgencyDetailsComponent implements OnInit {
         };
         this.loading.set(false);
       },
-      error: () => {
+      error: err => {
         this.loading.set(false);
+        this.loadError.set(err?.error?.error || 'Check your connection and try again.');
       }
     });
   }
 
-  saveDetails() {
+  saveDetails(): void {
     this.saving.set(true);
     this.banner.set(null);
     this.api.updateStandaloneAgency(this.agencyId, this.form).subscribe({
-      next: (updated) => {
+      next: updated => {
         this.agency.set(updated);
         this.saving.set(false);
-        this.banner.set({ type: 'success', text: 'Agency details updated successfully.' });
+        this.banner.set({ type: 'success', text: 'Agency details updated.' });
       },
-      error: (err) => {
+      error: err => {
         this.saving.set(false);
         this.banner.set({ type: 'error', text: err?.error?.error || 'Could not save agency details.' });
       }
     });
   }
 
-  activateAgency() {
+  activateAgency(): void {
     this.saving.set(true);
     this.api.updateStandaloneAgency(this.agencyId, { status: 'ACTIVE' }).subscribe({
-      next: (updated) => {
+      next: updated => {
         this.agency.set(updated);
         this.saving.set(false);
-        this.banner.set({ type: 'success', text: 'Agency workspace is now ACTIVE.' });
+        this.banner.set({ type: 'success', text: 'Agency activated.' });
       },
-      error: (err) => {
+      error: err => {
         this.saving.set(false);
         this.banner.set({ type: 'error', text: err?.error?.error || 'Could not activate agency.' });
       }
     });
   }
 
-  confirmDelete() {
+  confirmDelete(): void {
+    if (this.deleting()) return;
+    this.deleting.set(true);
     this.api.deleteStandaloneAgency(this.agencyId).subscribe({
       next: () => this.router.navigate(['/admin/agencies']),
-      error: (err) => {
+      error: err => {
+        this.deleting.set(false);
         this.showDeleteConfirm.set(false);
         this.banner.set({ type: 'error', text: err?.error?.error || 'Could not delete agency.' });
       }
     });
   }
 
-  goBack() {
-    this.router.navigate(['/admin/agencies']);
+  logout(): void {
+    this.auth.logout();
+    this.router.navigateByUrl('/auth', { replaceUrl: true });
   }
 }

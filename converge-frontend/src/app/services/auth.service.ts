@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, signal } from '@angular/core';
+import { Injectable, NgZone, OnDestroy, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, from, map, of, switchMap, tap, throwError } from 'rxjs';
 
@@ -8,8 +8,8 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: 'SYSTEM_ADMIN' | 'BRAND_MANAGER' | 'AGENCY_MANAGER' | 'CREATOR';
-  accountType?: 'ADMIN' | 'BRAND' | 'AGENCY';
+  role: 'SYSTEM_ADMIN' | 'BRAND_MANAGER' | 'AGENCY_MANAGER' | 'CREATOR' | 'PENDING_ONBOARDING';
+  accountType?: 'ADMIN' | 'BRAND' | 'AGENCY' | 'UNASSIGNED';
   verified: boolean;
 }
 
@@ -32,10 +32,11 @@ const ACTIVE_TABS_REGISTRY_KEY = 'converge_active_tabs';
 const SESSION_CHANNEL_NAME = 'converge_auth_sessions';
 const HEARTBEAT_INTERVAL_MS = 4000;
 const HEARTBEAT_STALE_MS = 12000;
-const ALLOWED_ROLES = new Set<AuthUser['role']>(['SYSTEM_ADMIN', 'BRAND_MANAGER', 'AGENCY_MANAGER', 'CREATOR']);
+const ALLOWED_ROLES = new Set<AuthUser['role']>(['SYSTEM_ADMIN', 'BRAND_MANAGER', 'AGENCY_MANAGER', 'CREATOR', 'PENDING_ONBOARDING']);
 
 @Injectable({ providedIn: 'root' })
 export class AuthService implements OnDestroy {
+  private readonly ngZone = inject(NgZone);
   private readonly apiBase = '/api/auth';
   private readonly runtimeId = this.createUniqueId();
   private readonly tabId = this.loadOrCreateTabId();
@@ -161,7 +162,10 @@ export class AuthService implements OnDestroy {
   }
 
   dashboardRoute(): string {
-    return this.currentUser()?.role === 'SYSTEM_ADMIN' ? '/admin' : '/workspace';
+    const role = this.currentUser()?.role;
+    if (role === 'SYSTEM_ADMIN') return '/admin';
+    if (role === 'PENDING_ONBOARDING') return '/onboarding';
+    return '/workspace';
   }
 
   verifySessionWithServer(): void {
@@ -214,14 +218,16 @@ export class AuthService implements OnDestroy {
   private registerTabPresence(email: string): void {
     this.writeRegistryEntry(email);
     this.stopHeartbeat();
-    this.heartbeatTimer = setInterval(() => {
-      const u = this.currentUser();
-      if (this.isAuthenticated() && u?.email) {
-        this.writeRegistryEntry(u.email);
-      } else {
-        this.unregisterTabPresence();
-      }
-    }, HEARTBEAT_INTERVAL_MS);
+    this.ngZone.runOutsideAngular(() => {
+      this.heartbeatTimer = setInterval(() => {
+        const u = this.currentUser();
+        if (this.isAuthenticated() && u?.email) {
+          this.writeRegistryEntry(u.email);
+        } else {
+          this.unregisterTabPresence();
+        }
+      }, HEARTBEAT_INTERVAL_MS);
+    });
   }
 
   private stopHeartbeat(): void {
@@ -391,6 +397,12 @@ export class AuthService implements OnDestroy {
     }
     return this.http.post<AuthResponse>(`${this.apiBase}/google`, payload).pipe(
       switchMap(res => this.acceptAuthResponse(res))
+    );
+  }
+
+  completeOnboarding(accountType: AccountPersona, workspaceName: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiBase}/onboard`, { accountType, workspaceName }).pipe(
+      tap(res => this.persistAuth(res))
     );
   }
 

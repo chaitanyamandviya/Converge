@@ -27,7 +27,7 @@ import { safeExternalUrl } from '../utils/url-safety';
               @if (ic.avatarUrl) {
                 <img [src]="ic.avatarUrl" [alt]="ic.name + ' profile avatar'" width="48" height="48" loading="lazy" (error)="ic.avatarUrl = null" class="w-12 h-12 rounded-[4px] object-cover border border-cv-border shrink-0"/>
               } @else {
-                <div class="w-12 h-12 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline font-bold text-lg flex items-center justify-center shrink-0">
+                <div class="w-12 h-12 rounded-[4px] bg-cv-accent text-[#fff6e8] font-headline font-bold text-lg flex items-center justify-center shrink-0">
                   {{ ic.name.substring(0, 2).toUpperCase() }}
                 </div>
               }
@@ -35,17 +35,17 @@ import { safeExternalUrl } from '../utils/url-safety';
                 <div class="flex items-center gap-2 flex-wrap">
                   <h1 class="font-headline uppercase text-2xl sm:text-3xl font-bold text-cv-ink tracking-[0.02em] leading-none truncate">{{ ic.name }}</h1>
                   @if (ic.verified) {
-                    <span title="Verified Creator" class="inline-flex items-center justify-center w-4 h-4 rounded-[3px] bg-[#f54e26] text-[#111111] text-[10px] font-bold">✓</span>
+                    <span title="Verified Creator" class="inline-flex items-center justify-center w-4 h-4 rounded-[3px] bg-cv-accent text-[#fff6e8] text-[10px] font-bold">✓</span>
                   }
                   @if (ic.postedLast28Days) {
-                    <span class="px-2 py-0.5 rounded-[3px] bg-[#007656] text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide">Active in 28d</span>
+                    <span class="px-2 py-0.5 rounded-[3px] bg-cv-green text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide">Active in 28d</span>
                   }
                 </div>
                 <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-cv-ink-muted mt-1 tabular-nums">
                   @if (safeExternalUrl(ic.profileUrl || 'https://www.instagram.com/' + ic.handle.replace('@', '') + '/', true); as safeCreatorProfile) {
-                    <a [href]="safeCreatorProfile" target="_blank" rel="noopener noreferrer" class="text-[#f54e26] font-medium hover:underline">{{ ic.handle }} ↗</a>
+                    <a [href]="safeCreatorProfile" target="_blank" rel="noopener noreferrer" class="text-cv-accent font-medium hover:underline">{{ ic.handle }} ↗</a>
                   } @else {
-                    <span class="text-[#f54e26] font-medium">{{ ic.handle }}</span>
+                    <span class="text-cv-accent font-medium">{{ ic.handle }}</span>
                   }
                   @if (ic.followersCount > 0) {
                     <span>• <strong class="text-cv-ink">{{ ic.followersDisplay || formatCompact(ic.followersCount) }}</strong> followers</span>
@@ -72,7 +72,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                       <span class="px-2 py-0.5 rounded-[3px] bg-cv-card border border-cv-border text-cv-ink text-[10px] font-medium">{{ trait }}</span>
                     }
                     @for (ht of creatorHashtagPills(); track ht) {
-                      <span class="px-2 py-0.5 rounded-[3px] bg-[#f54e26]/10 border border-[#f54e26]/25 text-[#f54e26] text-[10px] font-medium">{{ ht }}</span>
+                      <span class="px-2 py-0.5 rounded-[3px] bg-cv-accent/10 border border-cv-accent/25 text-cv-accent text-[10px] font-medium">{{ ht }}</span>
                     }
                   </div>
                 }
@@ -87,7 +87,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                 {{ editMode() ? 'Done Editing' : 'Edit Cost & Tags' }}
               </button>
               <button type="button" (click)="syncCreator.emit()" [disabled]="syncing"
-                      class="h-9 px-4 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors disabled:opacity-60">
+                      class="h-9 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors disabled:opacity-60">
                 {{ syncing ? 'SYNCING IG...' : 'SYNC INSTAGRAM ↻' }}
               </button>
             } @else {
@@ -103,7 +103,7 @@ import { safeExternalUrl } from '../utils/url-safety';
           @if (pricingMenuOpen()) {
             <div class="fixed inset-0 z-20" (click)="pricingMenuOpen.set(false)"></div>
           }
-          <form (ngSubmit)="submitEdit()" class="relative z-30 bg-cv-card rounded-[6px] p-5 border border-cv-border-strong shadow-[4px_4px_0px_#f54e26] space-y-4 animate-pop-in">
+          <form (ngSubmit)="submitEdit()" class="relative z-30 bg-cv-card rounded-[6px] p-5 border border-cv-border-strong shadow-[0_12px_32px_var(--cv-shadow-ink)] space-y-4 animate-pop-in">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-cv-border-soft pb-3">
               <div>
                 <h2 class="font-headline uppercase text-lg font-bold text-cv-ink tracking-[0.02em]">EDIT COST QUOTED &amp; CREATOR TAGS</h2>
@@ -113,7 +113,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                 @if (displayCategory(ic); as catLabel) {
                   <span class="px-2.5 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-cv-ink-muted text-[10px] font-semibold">Category (Locked): {{ catLabel }}</span>
                 }
-                <span class="px-2.5 py-0.5 rounded-[3px] bg-[#5738af] text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide">IG Metrics Read-Only</span>
+                <span class="px-2.5 py-0.5 rounded-[3px] bg-cv-accent text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide">IG Metrics Read-Only</span>
               </div>
             </div>
 
@@ -123,12 +123,12 @@ import { safeExternalUrl } from '../utils/url-safety';
                 <button
                   type="button"
                   (click)="pricingMenuOpen.set(!pricingMenuOpen())"
-                  class="w-full h-10 px-3 rounded-[4px] bg-cv-well hover:bg-cv-control border border-cv-border font-medium text-cv-ink flex items-center justify-between gap-2 cursor-pointer transition-colors focus:outline-none focus:border-[#f54e26]">
+                  class="w-full h-10 px-3 rounded-[4px] bg-cv-well hover:bg-cv-control border border-cv-border font-medium text-cv-ink flex items-center justify-between gap-2 cursor-pointer transition-colors focus:outline-none focus:border-cv-accent">
                   <span>{{ form.costMode === 'PER_DELIVERABLE' ? 'Cost Per Deliverable' : 'Fixed Cost' }}</span>
                   <svg class="w-4 h-4 text-cv-ink-muted transition-transform duration-150 shrink-0" [class.rotate-180]="pricingMenuOpen()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
                 </button>
                 @if (pricingMenuOpen()) {
-                  <div class="absolute left-0 right-0 mt-1.5 rounded-[4px] bg-cv-card border border-cv-border-strong shadow-[4px_4px_0px_#f54e26] py-1 z-40">
+                  <div class="absolute left-0 right-0 mt-1.5 rounded-[4px] bg-cv-card border border-cv-border-strong shadow-[0_12px_32px_var(--cv-shadow-ink)] py-1 z-40">
                     <button
                       type="button"
                       (click)="selectFormCostMode('COLLECTIVE')"
@@ -161,26 +161,26 @@ import { safeExternalUrl } from '../utils/url-safety';
 
               <div>
                 <label class="block font-medium text-cv-ink mb-1">{{ form.costMode === 'PER_DELIVERABLE' ? 'Rate Per Deliverable (₹ INR)' : 'Fixed Cost (₹ INR)' }}</label>
-                <input [(ngModel)]="form.costQuoted" name="cCost" type="number" min="0" step="100" placeholder="e.g. 100000" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none tabular-nums"/>
+                <input [(ngModel)]="form.costQuoted" name="cCost" type="number" min="0" step="100" placeholder="e.g. 100000" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none tabular-nums"/>
               </div>
               <div>
                 <label class="block font-medium text-cv-ink mb-1">Management handle</label>
-                <input [(ngModel)]="form.managementHandle" name="cMgmt" placeholder="@talentagency" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none"/>
+                <input [(ngModel)]="form.managementHandle" name="cMgmt" placeholder="@talentagency" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
               </div>
               <div>
                 <label class="block font-medium text-cv-ink mb-1">Country</label>
-                <input [(ngModel)]="form.country" name="cCountry" placeholder="India" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none"/>
+                <input [(ngModel)]="form.country" name="cCountry" placeholder="India" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
               </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end text-xs">
               <div class="sm:col-span-1 lg:col-span-3">
                 <label class="block font-medium text-cv-ink mb-1">Tags</label>
-                <input [(ngModel)]="form.creatorTraits" name="cTraits" placeholder="Skincare, Lifestyle" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none"/>
+                <input [(ngModel)]="form.creatorTraits" name="cTraits" placeholder="Skincare, Lifestyle" class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
               </div>
               <div class="flex justify-end gap-2">
                 <button type="button" (click)="editMode.set(false); pricingMenuOpen.set(false)" class="h-10 px-4 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border text-xs font-medium text-cv-ink-muted hover:text-cv-ink cursor-pointer transition-colors">Cancel</button>
-                <button type="submit" [disabled]="savingProfile" class="h-10 px-5 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-60 transition-colors">
+                <button type="submit" [disabled]="savingProfile" class="h-10 px-5 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-60 transition-colors">
                   {{ savingProfile ? 'SAVING...' : 'SAVE COST & TAGS' }}
                 </button>
               </div>
@@ -200,17 +200,17 @@ import { safeExternalUrl } from '../utils/url-safety';
               <div class="inline-flex items-center p-1 rounded-[4px] bg-cv-well border border-cv-border self-start sm:self-center shrink-0">
                 <button type="button" (click)="selectChartTab('views')"
                         class="px-3 py-1 rounded-[3px] text-xs font-medium cursor-pointer transition-colors"
-                        [ngClass]="chart.mode === 'views' ? 'bg-[#f54e26] text-[#111111] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
+                        [ngClass]="chart.mode === 'views' ? 'bg-cv-accent text-[#fff6e8] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
                   Views
                 </button>
                 <button type="button" (click)="selectChartTab('interactions')"
                         class="px-3 py-1 rounded-[3px] text-xs font-medium cursor-pointer transition-colors"
-                        [ngClass]="chart.mode === 'interactions' ? 'bg-[#f54e26] text-[#111111] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
+                        [ngClass]="chart.mode === 'interactions' ? 'bg-cv-accent text-[#fff6e8] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
                   By Reel
                 </button>
                 <button type="button" (click)="selectChartTab('mix')"
                         class="px-3 py-1 rounded-[3px] text-xs font-medium cursor-pointer transition-colors"
-                        [ngClass]="chart.mode === 'mix' ? 'bg-[#f54e26] text-[#111111] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
+                        [ngClass]="chart.mode === 'mix' ? 'bg-cv-accent text-[#fff6e8] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
                   Likes vs Cmts
                 </button>
               </div>
@@ -230,7 +230,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                 <div class="space-y-2.5 text-center sm:text-left">
                   <p class="text-xs text-cv-ink-muted leading-relaxed">{{ chart.emptyReason }}</p>
                   @if (canManage && igStatus?.configured && !showReelPicker()) {
-                    <button type="button" (click)="toggleReelPicker(ic)" class="h-8 px-3.5 rounded-[4px] bg-cv-control hover:bg-[#f54e26] border border-cv-border hover:border-[#f54e26] text-cv-ink hover:text-[#111111] text-xs font-semibold cursor-pointer transition-colors">
+                    <button type="button" (click)="toggleReelPicker(ic)" class="h-8 px-3.5 rounded-[4px] bg-cv-control hover:bg-cv-accent border border-cv-border hover:border-cv-accent text-cv-ink hover:text-[#111111] text-xs font-semibold cursor-pointer transition-colors">
                       + Pick from IG ({{ drawerMedia.length || ic.mediaCount || 0 }})
                     </button>
                   }
@@ -282,7 +282,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                       (mouseleave)="hoveredSliceId.set(null)"
                       (click)="togglePinSlice(s.id)"
                       class="w-full text-left px-3 py-2 rounded-[4px] border transition-colors cursor-pointer"
-                      [ngClass]="activeSliceId() === s.id ? 'bg-cv-well border-[#f54e26]' : 'bg-cv-well border-cv-border-soft hover:border-cv-border-bright'">
+                      [ngClass]="activeSliceId() === s.id ? 'bg-cv-well border-cv-accent' : 'bg-cv-well border-cv-border-soft hover:border-cv-border-bright'">
                       <div class="flex items-center justify-between gap-2 text-xs">
                         <div class="flex items-center gap-2 min-w-0">
                           <span class="w-2.5 h-2.5 rounded-[2px] shrink-0" [style.background]="s.color"></span>
@@ -291,7 +291,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                         <div class="flex items-center gap-2 shrink-0 tabular-nums">
                           <span class="font-bold text-cv-ink">{{ formatCount(s.value) }} · {{ s.pctLabel }}</span>
                           @if (s.reel; as rowReel) {
-                            <button type="button" (click)="$event.stopPropagation(); openReel.emit(rowReel)" class="text-[11px] font-semibold text-[#f54e26] hover:underline cursor-pointer">
+                            <button type="button" (click)="$event.stopPropagation(); openReel.emit(rowReel)" class="text-[11px] font-semibold text-cv-accent hover:underline cursor-pointer">
                               Insights ↗
                             </button>
                           }
@@ -306,7 +306,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                   <div class="min-h-[26px] flex items-center justify-between gap-2 px-1 pt-0.5 text-[11px] text-cv-ink-muted">
                     <span class="truncate">{{ active ? active.subtitle : 'Hover or click a slice or row to pin details' }}</span>
                     @if (pinnedSliceId()) {
-                      <button type="button" (click)="pinnedSliceId.set(null)" class="text-[11px] font-semibold text-cv-ink hover:text-[#f54e26] shrink-0 cursor-pointer">
+                      <button type="button" (click)="pinnedSliceId.set(null)" class="text-[11px] font-semibold text-cv-ink hover:text-cv-accent shrink-0 cursor-pointer">
                         Clear
                       </button>
                     }
@@ -332,7 +332,7 @@ import { safeExternalUrl } from '../utils/url-safety';
           <div class="rounded-[4px] bg-cv-card border border-cv-border grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-cv-divide tabular-nums">
             <div class="px-5 py-4">
               <p class="text-xs text-cv-ink-muted font-medium">Total Views</p>
-              <p class="font-headline text-3xl font-bold text-[#f54e26] mt-1 leading-none">{{ formatCount(kpis.totalViews) }}</p>
+              <p class="font-headline text-3xl font-bold text-cv-accent mt-1 leading-none">{{ formatCount(kpis.totalViews) }}</p>
               <p class="text-[11px] text-cv-ink-subtle mt-1.5">
                 @if (kpis.totalViews > 0) {
                   <span>Across {{ kpis.postsWithViewsCount }} tracked Reel(s)</span>
@@ -378,7 +378,7 @@ import { safeExternalUrl } from '../utils/url-safety';
               @if (roi.tier && roi.tier !== '—') {
                 <span class="px-2.5 py-1 rounded-[3px] bg-cv-well border border-cv-border text-xs font-semibold text-cv-ink">{{ roi.tier }} Creator</span>
               }
-              <span class="px-2.5 py-1 rounded-[3px] bg-[#5738af] text-[#fff6e8] text-xs font-semibold">
+              <span class="px-2.5 py-1 rounded-[3px] bg-cv-accent text-[#fff6e8] text-xs font-semibold">
                 {{ roi.costMode === 'PER_DELIVERABLE' ? 'Cost Per Deliverable' : 'Fixed Cost' }}
               </span>
             </div>
@@ -398,12 +398,12 @@ import { safeExternalUrl } from '../utils/url-safety';
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-[10px] uppercase tracking-[0.04em] font-semibold text-cv-ink-muted">Avg Hook Rate (3s)</p>
                   <span class="px-1.5 py-0.5 rounded-[2px] text-[9px] font-bold uppercase"
-                        [ngClass]="creatorHookDesc.tone === 'green' ? 'bg-[#007656] text-[#fff6e8]' : (creatorHookDesc.tone === 'gold' ? 'bg-[#fabf29] text-[#111111]' : 'bg-[#f54e26] text-[#111111]')">
+                        [ngClass]="creatorHookDesc.tone === 'green' ? 'bg-cv-green text-[#fff6e8]' : (creatorHookDesc.tone === 'gold' ? 'bg-[#fabf29] text-[#111111]' : 'bg-cv-accent text-[#fff6e8]')">
                     {{ creatorHookDesc.label }}
                   </span>
                 </div>
                 <p class="font-headline text-2xl font-bold mt-1 leading-none"
-                   [ngClass]="creatorHookDesc.tone === 'green' ? 'text-cv-green' : (creatorHookDesc.tone === 'gold' ? 'text-cv-gold' : 'text-[#f54e26]')">
+                   [ngClass]="creatorHookDesc.tone === 'green' ? 'text-cv-green' : (creatorHookDesc.tone === 'gold' ? 'text-cv-gold' : 'text-cv-accent')">
                   {{ creatorHookVal }}%
                 </p>
                 <p class="text-[11px] text-cv-ink-subtle mt-1">
@@ -445,7 +445,7 @@ import { safeExternalUrl } from '../utils/url-safety';
 
               <div class="p-4 rounded-[4px] bg-cv-well border border-cv-border-soft">
                 <p class="text-[10px] uppercase tracking-[0.04em] font-semibold text-cv-ink-muted">CPV (Cost Per View)</p>
-                <p class="font-headline text-2xl font-bold text-[#f54e26] mt-1 leading-none">{{ roi.costPerView ? formatInr(roi.costPerView, 2) : '—' }}</p>
+                <p class="font-headline text-2xl font-bold text-cv-accent mt-1 leading-none">{{ roi.costPerView ? formatInr(roi.costPerView, 2) : '—' }}</p>
                 <p class="text-[11px] text-cv-ink-subtle mt-1">Cost per tracked view</p>
               </div>
             </div>
@@ -489,7 +489,7 @@ import { safeExternalUrl } from '../utils/url-safety';
 
               <div class="p-4 rounded-[4px] bg-cv-well border border-cv-border-soft">
                 <p class="text-[10px] uppercase tracking-[0.04em] font-semibold text-cv-ink-muted">CPV (Cost Per View)</p>
-                <p class="font-headline text-2xl font-bold text-[#f54e26] mt-1 leading-none">{{ roi.costPerView ? formatInr(roi.costPerView, 2) : '—' }}</p>
+                <p class="font-headline text-2xl font-bold text-cv-accent mt-1 leading-none">{{ roi.costPerView ? formatInr(roi.costPerView, 2) : '—' }}</p>
                 <p class="text-[11px] text-cv-ink-subtle mt-1">Cost per tracked view</p>
               </div>
             </div>
@@ -517,18 +517,18 @@ import { safeExternalUrl } from '../utils/url-safety';
 
           @if (canManage) {
             <form (ngSubmit)="submitReelForm()" class="p-3.5 rounded-[4px] bg-cv-well border border-cv-border grid grid-cols-1 gap-2.5 items-center" [ngClass]="roi.costMode === 'PER_DELIVERABLE' ? 'sm:grid-cols-7' : 'sm:grid-cols-6'">
-              <input [(ngModel)]="newReelTitle" name="reelTitle" placeholder="Deliverable title" required class="sm:col-span-2 h-10 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none"/>
-              <input [(ngModel)]="newReelUrl" (ngModelChange)="duplicateReelNotice.set('')" name="reelUrl" placeholder="https://www.instagram.com/reel/..." required class="sm:col-span-2 h-10 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none"/>
-              <select [(ngModel)]="newReelCampaignId" name="reelCampaign" class="h-10 px-2.5 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none">
+              <input [(ngModel)]="newReelTitle" name="reelTitle" placeholder="Deliverable title" required class="sm:col-span-2 h-10 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
+              <input [(ngModel)]="newReelUrl" (ngModelChange)="duplicateReelNotice.set('')" name="reelUrl" placeholder="https://www.instagram.com/reel/..." required class="sm:col-span-2 h-10 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
+              <select [(ngModel)]="newReelCampaignId" name="reelCampaign" class="h-10 px-2.5 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-cv-accent focus:outline-none">
                 <option value="">No Campaign</option>
                 @for (camp of campaigns; track camp.id) {
                   <option [value]="camp.id">{{ camp.name }}</option>
                 }
               </select>
               @if (roi.costMode === 'PER_DELIVERABLE') {
-                <input [(ngModel)]="newReelCost" name="reelCost" type="number" min="0" step="100" placeholder="Deliverable Cost ₹" class="h-10 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none tabular-nums"/>
+                <input [(ngModel)]="newReelCost" name="reelCost" type="number" min="0" step="100" placeholder="Deliverable Cost ₹" class="h-10 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none tabular-nums"/>
               }
-              <button type="submit" class="h-10 px-4 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors">VERIFY &amp; ADD REEL</button>
+              <button type="submit" class="h-10 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer transition-colors">VERIFY &amp; ADD REEL</button>
             </form>
             @if (duplicateReelNotice()) {
               <p class="text-xs font-semibold text-cv-danger-ink bg-cv-danger-bg border border-[#ff5c5c]/40 rounded-[4px] px-3.5 py-2">{{ duplicateReelNotice() }}</p>
@@ -549,19 +549,19 @@ import { safeExternalUrl } from '../utils/url-safety';
                   <div class="inline-flex items-center p-0.5 rounded-[4px] bg-cv-card border border-cv-border">
                     <button type="button" (click)="pickerFilter.set('reels')"
                             class="px-2.5 py-1 rounded-[3px] text-[11px] font-medium cursor-pointer transition-colors"
-                            [ngClass]="pickerFilter() === 'reels' ? 'bg-[#f54e26] text-[#111111] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
+                            [ngClass]="pickerFilter() === 'reels' ? 'bg-cv-accent text-[#fff6e8] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
                       Reels ({{ igReels.length }})
                     </button>
                     @if (feedVideos.length > 0) {
                       <button type="button" (click)="pickerFilter.set('videos')"
                               class="px-2.5 py-1 rounded-[3px] text-[11px] font-medium cursor-pointer transition-colors"
-                              [ngClass]="pickerFilter() === 'videos' ? 'bg-[#f54e26] text-[#111111] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
+                              [ngClass]="pickerFilter() === 'videos' ? 'bg-cv-accent text-[#fff6e8] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
                         IGTV / Videos ({{ feedVideos.length }})
                       </button>
                     }
                     <button type="button" (click)="pickerFilter.set('all')"
                             class="px-2.5 py-1 rounded-[3px] text-[11px] font-medium cursor-pointer transition-colors"
-                            [ngClass]="pickerFilter() === 'all' ? 'bg-[#f54e26] text-[#111111] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
+                            [ngClass]="pickerFilter() === 'all' ? 'bg-cv-accent text-[#fff6e8] font-bold' : 'text-cv-ink-muted hover:text-cv-ink'">
                       All IG Posts ({{ drawerMedia.length }})
                     </button>
                   </div>
@@ -579,7 +579,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                   @for (m of pickerItems; track m.id) {
                     @let alreadyTracked = isMediaAlreadyTracked(m);
                     <div class="p-3 rounded-[4px] border flex items-center justify-between gap-3 text-xs transition-colors"
-                         [ngClass]="alreadyTracked ? 'bg-[#007656]/15 border-[#007656]/50' : 'bg-cv-card border-cv-border-soft hover:border-cv-border-bright'">
+                         [ngClass]="alreadyTracked ? 'bg-cv-success-bg border-cv-green/50' : 'bg-cv-card border-cv-border-soft hover:border-cv-border-bright'">
                       <div class="flex items-center gap-2.5 min-w-0">
                         @if (m.thumbnailUrl) {
                           <img [src]="m.thumbnailUrl" [alt]="(isReelMedia(m) ? 'Instagram Reel' : 'Instagram Post') + ' preview thumbnail'" width="44" height="44" loading="lazy" (error)="m.thumbnailUrl = ''" class="w-11 h-11 rounded-[4px] object-cover border border-cv-border-soft shrink-0"/>
@@ -591,14 +591,14 @@ import { safeExternalUrl } from '../utils/url-safety';
                         <div class="min-w-0">
                           <div class="flex items-center gap-1.5">
                             <span class="px-1.5 py-0.2 rounded-[2px] text-[9px] font-bold uppercase shrink-0"
-                                  [ngClass]="isReelMedia(m) ? 'bg-[#f54e26]/20 text-[#f54e26]' : (isFeedVideoMedia(m) ? 'bg-[#5738af]/25 text-cv-periwinkle' : 'bg-cv-hover-pill text-cv-ink-muted')">
+                                  [ngClass]="isReelMedia(m) ? 'bg-cv-accent/20 text-cv-accent' : (isFeedVideoMedia(m) ? 'bg-cv-accent/20 text-cv-periwinkle' : 'bg-cv-hover-pill text-cv-ink-muted')">
                               {{ isReelMedia(m) ? 'Reel' : (isFeedVideoMedia(m) ? 'Video' : (m.mediaType === 'CAROUSEL_ALBUM' ? 'Carousel' : 'Photo')) }}
                             </span>
                             <p class="font-medium text-cv-ink truncate">{{ isReelMedia(m) ? 'Instagram Reel' : (isFeedVideoMedia(m) ? 'Video Post' : 'Instagram Post') }}</p>
                           </div>
                           <p class="text-[11px] text-cv-ink-muted truncate mt-0.5 tabular-nums">
                             @if (isReelMedia(m) || (m.viewsCount || 0) > 0) {
-                              <strong class="text-[#f54e26]">{{ formatCount(m.viewsCount || 0) }} views</strong> •
+                              <strong class="text-cv-accent">{{ formatCount(m.viewsCount || 0) }} views</strong> •
                             }
                             {{ formatCount(m.likeCount || 0) }} likes • {{ formatCount(m.commentsCount || 0) }} cmts
                           </p>
@@ -608,7 +608,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                             }
                             @if (safeExternalUrl(m.permalink, true); as safeMediaUrl) {
                               <span>•</span>
-                              <a [href]="safeMediaUrl" target="_blank" rel="noopener noreferrer" class="text-cv-ink-muted hover:text-[#f54e26] hover:underline">View ↗</a>
+                              <a [href]="safeMediaUrl" target="_blank" rel="noopener noreferrer" class="text-cv-ink-muted hover:text-cv-accent hover:underline">View ↗</a>
                             }
                             @for (cm of mediaCampaignMatches(m); track cm.id) {
                               <span class="px-1.5 py-0.2 rounded-[2px] bg-[#fabf29]/20 border border-[#fabf29]/40 text-cv-gold font-semibold">
@@ -627,9 +627,9 @@ import { safeExternalUrl } from '../utils/url-safety';
                         </div>
                       </div>
                       @if (alreadyTracked) {
-                        <span class="px-2 py-1 rounded-[3px] bg-[#007656] text-[#fff6e8] text-[10px] font-bold shrink-0 select-none">✓ Tracked</span>
+                        <span class="px-2 py-1 rounded-[3px] bg-cv-green text-[#fff6e8] text-[10px] font-bold shrink-0 select-none">✓ Tracked</span>
                       } @else {
-                        <button type="button" (click)="selectMediaForTrack(m)" class="px-2.5 py-1 rounded-[3px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] text-[11px] font-bold transition-colors shrink-0 cursor-pointer">+ Track</button>
+                        <button type="button" (click)="selectMediaForTrack(m)" class="px-2.5 py-1 rounded-[3px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] text-[11px] font-bold transition-colors shrink-0 cursor-pointer">+ Track</button>
                       }
                     </div>
                   }
@@ -654,20 +654,23 @@ import { safeExternalUrl } from '../utils/url-safety';
                       @if (r.thumbnailUrl) {
                         <img [src]="r.thumbnailUrl" [alt]="displayReelTitle(r) + ' Reel cover thumbnail'" width="48" height="48" loading="lazy" (error)="r.thumbnailUrl = ''" class="w-12 h-12 rounded-[4px] object-cover border border-cv-border shrink-0"/>
                       } @else {
-                        <div class="w-12 h-12 rounded-[4px] bg-cv-control text-[#f54e26] font-headline text-xs font-bold flex items-center justify-center shrink-0">REEL</div>
+                        <div class="w-12 h-12 rounded-[4px] bg-cv-control text-cv-accent font-headline text-xs font-bold flex items-center justify-center shrink-0">REEL</div>
                       }
                       <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
-                          <p class="text-sm font-bold text-cv-ink truncate hover:text-[#f54e26] transition-colors">{{ displayReelTitle(r) }}</p>
+                          <p class="text-sm font-bold text-cv-ink truncate hover:text-cv-accent transition-colors">{{ displayReelTitle(r) }}</p>
                           @if (r.campaignTag || ic.campaignName) {
                             <span class="px-1.5 py-0.5 rounded-[2px] bg-cv-card border border-cv-border text-[10px] font-medium text-cv-ink-muted shrink-0">
                               {{ r.campaignTag || ic.campaignName }}
                             </span>
                           }
                           @let comp = getDeliverableCompliance(r);
+                          @if (comp.containsProfanity) {
+                            <span class="px-1.5 py-0.5 rounded-[2px] bg-[#fabf29]/20 border border-[#fabf29]/40 text-cv-gold text-[10px] font-bold shrink-0" title="Automated flag only. Review the caption in context.">Language review</span>
+                          }
                           @if (comp.hasRules) {
                             @if (comp.status === 'COMPLIANT') {
-                              <span class="px-1.5 py-0.5 rounded-[2px] bg-[#007656]/20 border border-[#007656]/30 text-cv-green text-[10px] font-bold uppercase tracking-wide shrink-0">✓ Compliant</span>
+                              <span class="px-1.5 py-0.5 rounded-[2px] bg-cv-success-bg border border-cv-green/40 text-cv-green text-[10px] font-bold uppercase tracking-wide shrink-0">✓ Compliant</span>
                             } @else if (comp.status === 'NO_CAPTION') {
                               <span class="px-1.5 py-0.5 rounded-[2px] bg-cv-card border border-cv-border text-cv-ink-subtle text-[10px] font-medium shrink-0">Caption pending sync</span>
                             } @else {
@@ -694,7 +697,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                             } @else if ((roi.baseRate || 0) > 0) {
                               <span class="font-medium text-cv-gold"> • {{ formatInr(roi.baseRate || 0, 0) }} (rate)</span>
                             } @else if (canManage) {
-                              <button type="button" (click)="$event.stopPropagation(); startEditDeliverable(r)" class="ml-1.5 text-[#f54e26] hover:underline font-semibold cursor-pointer">• + Set cost ₹</button>
+                              <button type="button" (click)="$event.stopPropagation(); startEditDeliverable(r)" class="ml-1.5 text-cv-accent hover:underline font-semibold cursor-pointer">• + Set cost ₹</button>
                             }
                           }
                         </p>
@@ -705,7 +708,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                       <div (click)="openReel.emit(r)" class="flex items-center gap-5 cursor-pointer tabular-nums">
                         <div class="text-center" [title]="isStaticPhotoPost(r) && !r.viewsCount ? 'Static photo/carousel posts do not include video views' : 'Instagram Reel views'">
                           @if (r.viewsCount > 0) {
-                            <p class="font-headline text-base font-bold text-[#f54e26] leading-tight">{{ r.viewsCount.toLocaleString('en-IN') }}</p>
+                            <p class="font-headline text-base font-bold text-cv-accent leading-tight">{{ r.viewsCount.toLocaleString('en-IN') }}</p>
                             <p class="text-[10px] uppercase font-semibold text-cv-ink-muted">Views</p>
                           } @else if (isStaticPhotoPost(r)) {
                             <p class="font-headline text-xs font-bold text-cv-ink-muted">Photo</p>
@@ -727,7 +730,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                           @let rHook = hookBadge(r.hookRatePct);
                           <div class="text-center" [title]="'3-sec Hook Rate (' + (r.hookRateSource === 'MANUAL' ? 'Manual entry' : 'Meta skip rate inverse') + ')'">
                             <p class="font-headline text-base font-bold leading-tight"
-                               [ngClass]="rHook.tone === 'green' ? 'text-cv-green' : (rHook.tone === 'gold' ? 'text-cv-gold' : 'text-[#f54e26]')">
+                               [ngClass]="rHook.tone === 'green' ? 'text-cv-green' : (rHook.tone === 'gold' ? 'text-cv-gold' : 'text-cv-accent')">
                               {{ r.hookRatePct }}%
                             </p>
                             <p class="text-[10px] uppercase font-semibold text-cv-ink-muted">Hook (3s)</p>
@@ -736,7 +739,7 @@ import { safeExternalUrl } from '../utils/url-safety';
                       </div>
 
                       <div class="flex items-center gap-1.5 flex-wrap">
-                        <button type="button" (click)="openReel.emit(r)" class="h-8 px-3 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] text-xs font-bold transition-colors cursor-pointer">
+                        <button type="button" (click)="openReel.emit(r)" class="h-8 px-3 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] text-xs font-bold transition-colors cursor-pointer">
                           Live Insights
                         </button>
                         @if (safeExternalUrl(r.reelUrl, true); as safeReelLink) {
@@ -761,18 +764,18 @@ import { safeExternalUrl } from '../utils/url-safety';
 
                   @if (canManage && editingDeliverableId() === r.id) {
                     <form (ngSubmit)="saveDeliverableEdit(r.id)" class="mt-3 pt-3 border-t border-cv-border-soft grid grid-cols-1 gap-2.5 items-center animate-pop-in" [ngClass]="roi.costMode === 'PER_DELIVERABLE' ? 'sm:grid-cols-7' : 'sm:grid-cols-6'">
-                      <input [(ngModel)]="editDelTitle" name="editDelTitle" placeholder="Deliverable title" required class="sm:col-span-2 h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none"/>
-                      <select [(ngModel)]="editDelCampaignId" name="editDelCampaign" class="h-9 px-2.5 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none">
+                      <input [(ngModel)]="editDelTitle" name="editDelTitle" placeholder="Deliverable title" required class="sm:col-span-2 h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-cv-accent focus:outline-none"/>
+                      <select [(ngModel)]="editDelCampaignId" name="editDelCampaign" class="h-9 px-2.5 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-cv-accent focus:outline-none">
                         <option value="">No Campaign</option>
                         @for (camp of campaigns; track camp.id) {
                           <option [value]="camp.id">{{ camp.name }}</option>
                         }
                       </select>
-                      <input [(ngModel)]="editDelHookRate" name="editDelHookRate" type="number" min="0" max="100" step="0.1" placeholder="Hook % (opt.)" title="3-second Hook Rate % (0–100); leave blank to clear manual override" class="h-9 px-2.5 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none tabular-nums"/>
+                      <input [(ngModel)]="editDelHookRate" name="editDelHookRate" type="number" min="0" max="100" step="0.1" placeholder="Hook % (opt.)" title="3-second Hook Rate % (0–100); leave blank to clear manual override" class="h-9 px-2.5 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-cv-accent focus:outline-none tabular-nums"/>
                       @if (roi.costMode === 'PER_DELIVERABLE') {
-                        <input [(ngModel)]="editDelCost" name="editDelCost" type="number" min="0" step="100" placeholder="Deliverable Cost ₹" class="h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none tabular-nums"/>
+                        <input [(ngModel)]="editDelCost" name="editDelCost" type="number" min="0" step="100" placeholder="Deliverable Cost ₹" class="h-9 px-3 rounded-[4px] bg-cv-card border border-cv-border text-xs text-cv-ink focus:border-cv-accent focus:outline-none tabular-nums"/>
                       }
-                      <button type="submit" class="h-9 px-4 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">SAVE</button>
+                      <button type="submit" class="h-9 px-4 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-colors">SAVE</button>
                       <button type="button" (click)="editingDeliverableId.set(null)" class="h-9 px-3 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border text-xs font-medium text-cv-ink-muted hover:text-cv-ink cursor-pointer transition-colors">Cancel</button>
                     </form>
                   }
@@ -1004,7 +1007,7 @@ export class CreatorInsightsViewComponent implements OnChanges {
   chartBreakdown() {
     const mode = this.effectiveChartMode();
     const kpis = this.computedKpis();
-    const palette = ['#f54e26', '#fabf29', '#007656', '#4ade80', '#5738af', '#d0d5ff'];
+    const palette = ['var(--cv-accent)', '#777f86', '#d58572', '#b0b7bc', '#4c545a', '#d7b3a9'];
     const C = 2 * Math.PI * 72;
 
     type RawItem = { id: string; label: string; value: number; subtitle: string; reel?: ReelDeliverable };
@@ -1098,7 +1101,7 @@ export class CreatorInsightsViewComponent implements OnChanges {
       const offset = -cumulative;
       cumulative += arcLen;
       const color = mode === 'mix'
-        ? (item.id === 'mix-likes' ? '#f54e26' : '#fabf29')
+        ? (item.id === 'mix-likes' ? 'var(--cv-accent)' : '#fabf29')
         : palette[idx % palette.length];
       return {
         id: item.id,

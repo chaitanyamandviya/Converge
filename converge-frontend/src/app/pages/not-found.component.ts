@@ -15,36 +15,26 @@ import { SeoService } from '../services/seo.service';
       <app-header [elevated]="true">
         <div header-right class="flex items-center gap-3">
           <app-theme-toggle />
-          <a routerLink="/" class="text-sm text-cv-ink-muted hover:text-cv-ink transition-colors">← Back to home</a>
+          <a routerLink="/" class="text-sm text-cv-ink-muted hover:text-cv-ink transition-colors">Back to home</a>
         </div>
       </app-header>
 
-      <main class="flex-1 flex items-center justify-center px-4 py-12">
-        <div class="w-full max-w-lg bg-cv-card rounded-[8px] border border-cv-border-strong shadow-[6px_6px_0px_#f54e26] p-7 sm:p-9 text-center space-y-4">
-          <span class="inline-block px-3 py-1 rounded-[4px] bg-[#5738af] text-[#fff6e8] font-headline uppercase text-sm font-bold tracking-wider">
-            ERROR 404
-          </span>
-          <h1 class="font-headline uppercase text-4xl sm:text-5xl font-bold text-cv-ink leading-none">
-            PAGE NOT <span class="text-[#f54e26]">FOUND</span>
-          </h1>
-          <p class="text-sm text-cv-ink-muted leading-relaxed">
-            The page you requested does not exist or may have moved. Head back to the Converge homepage or sign in to your brand or agency workspace.
+      <main class="flex-1 flex items-center justify-center px-5 py-16 sm:px-8">
+        <section class="w-full max-w-[680px] py-8 sm:py-12" aria-labelledby="not-found-title">
+          <p class="text-[12px] font-semibold tracking-[0.12em] text-cv-accent">PAGE NOT FOUND <span class="mx-2 text-cv-ink-subtle">/</span> 404</p>
+          <h1 id="not-found-title" class="mt-5 text-[38px] font-semibold leading-[1.12] tracking-[-0.035em] sm:text-[48px]">This page is not here.</h1>
+          <p class="mt-4 max-w-[520px] text-[15px] leading-7 text-cv-ink-muted">
+            The address may be out of date, or the page may have moved. Return to Converge or sign in to continue to your workspace.
           </p>
-          <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
-            <a routerLink="/"
-               class="h-10 px-6 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] border-2 border-[#111111] shadow-[3px_3px_0px_var(--cv-shadow-ink)] font-headline uppercase tracking-[0.03em] text-lg font-bold inline-flex items-center">
-              GO TO HOME ↗
-            </a>
-            <a routerLink="/auth"
-               class="h-10 px-5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border-strong text-xs font-semibold text-cv-ink inline-flex items-center">
-              Sign In / Create Account
-            </a>
+          <div class="mt-7 flex flex-wrap items-center gap-3">
+            <a routerLink="/" class="inline-flex h-10 items-center rounded-[6px] bg-cv-accent px-4 text-[13px] font-semibold text-cv-on-accent transition-colors hover:bg-cv-accent-hover">Back to Converge</a>
+            <a routerLink="/auth" class="inline-flex h-10 items-center rounded-[6px] border border-cv-border-strong bg-cv-control px-4 text-[13px] font-medium text-cv-ink transition-colors hover:bg-cv-control-hover">Sign in</a>
           </div>
-          <nav aria-label="Helpful links" class="pt-4 border-t border-cv-border-soft flex items-center justify-center gap-5 text-xs text-cv-ink-muted">
+          <nav aria-label="Helpful links" class="mt-10 flex items-center gap-5 border-t border-cv-border-soft pt-5 text-xs text-cv-ink-muted">
             <a routerLink="/privacy" class="hover:text-cv-ink underline">Privacy Policy</a>
             <a routerLink="/terms" class="hover:text-cv-ink underline">Terms of Service</a>
           </nav>
-        </div>
+        </section>
       </main>
 
       <app-footer [showHomeLink]="true"></app-footer>
@@ -56,7 +46,7 @@ export class NotFoundComponent implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'Page Not Found (404) — Converge',
+      title: 'Page Not Found (404) | Converge',
       description: 'The requested page could not be found on Converge.',
       path: '/404',
       robots: 'noindex, nofollow'

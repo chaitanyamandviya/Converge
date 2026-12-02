@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.UUID;
 
@@ -49,6 +50,8 @@ class WebSecurityIntegrationTest {
     @Autowired private com.converge.repository.CampaignRepository campaignRepository;
     @Autowired private com.converge.repository.CampaignCreatorRepository campaignCreatorRepository;
     @Autowired private com.converge.repository.ReelDeliverableRepository reelRepository;
+    @Autowired private com.converge.v2.repository.V2WorkspaceMemberRepository v2WorkspaceMemberRepository;
+    @Autowired private com.converge.v2.repository.V2WorkspaceRepository v2WorkspaceRepository;
 
     private User adminUser;
     private User managerA;
@@ -56,11 +59,58 @@ class WebSecurityIntegrationTest {
     private Brand brandA;
     private Creator creatorA;
 
+    @Test
+    void healthProbesAreAvailableWithoutApplicationAuthentication() throws Exception {
+        mockMvc.perform(get("/api/health/live"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/api/health/ready"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dbConnected").value(true));
+    }
+
+    @Test
+    void unassignedUserGetsWorkspaceOnlyAfterChoosingManagerType() throws Exception {
+        User pending = new User();
+        pending.setName("New Agency Owner");
+        pending.setEmail("new-owner@converge.test");
+        pending.setRole("PENDING_ONBOARDING");
+        pending.setVerified(true);
+        pending.setPasswordHash(passwordEncoder.encode("StrongPass123!"));
+        pending = userRepository.save(pending);
+
+        String pendingToken = jwtService.generateToken(pending);
+        mockMvc.perform(get("/api/v2/me")
+                        .header("Authorization", "Bearer " + pendingToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasWorkspace").value(false));
+
+        MvcResult onboarding = mockMvc.perform(post("/api/auth/onboard")
+                        .header("Authorization", "Bearer " + pendingToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountType\":\"AGENCY\",\"workspaceName\":\"Northstar Talent\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("AGENCY_MANAGER"))
+                .andReturn();
+        String onboardedToken = objectMapper.readTree(onboarding.getResponse().getContentAsString())
+                .path("token").asText();
+
+        mockMvc.perform(get("/api/v2/me")
+                        .header("Authorization", "Bearer " + onboardedToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasWorkspace").value(true))
+                .andExpect(jsonPath("$.workspace.type").value("AGENCY"))
+                .andExpect(jsonPath("$.workspace.name").value("Northstar Talent"));
+    }
+
     @BeforeEach
     void initData() {
         campaignCreatorRepository.deleteAll();
         campaignRepository.deleteAll();
         reelRepository.deleteAll();
+        v2WorkspaceMemberRepository.deleteAll();
+        v2WorkspaceRepository.deleteAll();
         creatorRepository.deleteAll();
         agencyRepository.deleteAll();
         brandRepository.deleteAll();

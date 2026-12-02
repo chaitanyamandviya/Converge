@@ -177,7 +177,6 @@ public class EmailService {
                 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px;border:2px solid #141414;">
                   <div style="margin-bottom:20px;">
                     <img src="%s" alt="Converge" width="36" height="36" style="display:inline-block;border:0;outline:none;text-decoration:none;border-radius:8px;vertical-align:middle;" />
-                    <span style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:#141414;vertical-align:middle;margin-left:10px;text-transform:uppercase;">CONVERGE</span>
                   </div>
                   <h2 style="margin:0 0 10px;font-size:22px;line-height:1.2;color:#141414;">Your %s Workspace is Ready</h2>
                   <p style="color:#52535c;font-size:15px;line-height:24px;margin:0 0 20px;">
@@ -232,7 +231,6 @@ public class EmailService {
                 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px;border:2px solid #141414;">
                   <div style="margin-bottom:20px;">
                     <img src="%s" alt="Converge" width="36" height="36" style="display:inline-block;border:0;outline:none;text-decoration:none;border-radius:8px;vertical-align:middle;" />
-                    <span style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:#141414;vertical-align:middle;margin-left:10px;text-transform:uppercase;">CONVERGE</span>
                   </div>
                   <h2 style="margin:0 0 10px;font-size:22px;line-height:1.2;color:#141414;">Sign In &amp; Account Recovery</h2>
                   <p style="color:#52535c;font-size:15px;line-height:24px;margin:0 0 20px;">
@@ -279,7 +277,6 @@ public class EmailService {
                 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px;border:2px solid #141414;">
                   <div style="margin-bottom:20px;">
                     <img src="%s" alt="Converge" width="36" height="36" style="display:inline-block;border:0;outline:none;text-decoration:none;border-radius:8px;vertical-align:middle;" />
-                    <span style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:#141414;vertical-align:middle;margin-left:10px;text-transform:uppercase;">CONVERGE</span>
                   </div>
                   <h2 style="margin:0 0 10px;font-size:22px;line-height:1.2;color:#141414;">Your Agency Workspace Is Ready</h2>
                   <p style="color:#52535c;font-size:15px;line-height:24px;margin:0 0 20px;">
@@ -331,7 +328,6 @@ public class EmailService {
                 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px;border:2px solid #141414;">
                   <div style="margin-bottom:20px;">
                     <img src="%s" alt="Converge" width="36" height="36" style="display:inline-block;border:0;outline:none;text-decoration:none;border-radius:8px;vertical-align:middle;" />
-                    <span style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:#141414;vertical-align:middle;margin-left:10px;text-transform:uppercase;">CONVERGE</span>
                   </div>
                   <h2 style="margin:0 0 10px;font-size:22px;line-height:1.2;color:#141414;">Collaboration Invitation on Converge</h2>
                   <p style="color:#52535c;font-size:15px;line-height:24px;margin:0 0 20px;">
@@ -361,6 +357,35 @@ public class EmailService {
         );
 
         return sendEmail(toEmail, recipientName, sanitizeHeaderText(inviterName) + " invited you to collaborate on Converge", html);
+    }
+
+    public boolean sendWorkspaceInviteEmail(String toEmail, String workspaceName, String message, String actionUrl) {
+        String safeWorkspace = HtmlUtils.htmlEscape(workspaceName != null && !workspaceName.isBlank() ? workspaceName : "Converge");
+        String safeMessage = HtmlUtils.htmlEscape(message != null ? message : "You have a new invitation on Converge.");
+        String safeUrl = HtmlUtils.htmlEscape(actionUrl != null && !actionUrl.isBlank() ? actionUrl : frontendUrl + "/auth");
+
+        String html = """
+            <!DOCTYPE html>
+            <html>
+            <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#171717;">
+              <div style="padding:32px 16px;">
+                <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:10px;padding:32px;border:1px solid #ececec;">
+                  <div style="margin-bottom:20px;display:flex;align-items:center;gap:10px;">
+                    <span style="display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:6px;background:#f54e26;color:#ffffff;font-weight:700;font-size:13px;">C</span>
+                    <span style="font-size:15px;font-weight:600;color:#171717;">%s</span>
+                  </div>
+                  <h2 style="margin:0 0 10px;font-size:18px;line-height:1.3;color:#171717;">New invitation on Converge</h2>
+                  <p style="color:#6b6b6b;font-size:14px;line-height:22px;margin:0 0 22px;">%s</p>
+                  <a href="%s" style="display:inline-block;padding:10px 18px;background:#f54e26;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;font-size:13px;">
+                    Open Converge
+                  </a>
+                </div>
+              </div>
+            </body>
+            </html>
+            """.formatted(safeWorkspace, safeMessage, safeUrl);
+
+        return sendEmail(toEmail, toEmail, "Invitation from " + sanitizeHeaderText(workspaceName) + " on Converge", html);
     }
 
     private boolean sendEmail(String toEmail, String toName, String subject, String htmlContent) {

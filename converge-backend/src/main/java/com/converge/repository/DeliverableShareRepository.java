@@ -4,6 +4,7 @@ import com.converge.entity.DeliverableShare;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,5 +17,8 @@ public interface DeliverableShareRepository extends JpaRepository<DeliverableSha
     Optional<DeliverableShare> findFirstByShareScopeAndCreatorIdAndDeliverableIdAndTargetTypeAndTargetIdAndStatus(
             String shareScope, UUID creatorId, UUID deliverableId, String targetType, UUID targetId, String status);
     void deleteByCreatorId(UUID creatorId);
+    void deleteByCreatorIdIn(Collection<UUID> creatorIds);
     void deleteByDeliverableId(UUID deliverableId);
+    void deleteByDeliverableIdIn(Collection<UUID> deliverableIds);
+    void deleteByTargetCampaignIdIn(Collection<UUID> campaignIds);
 }

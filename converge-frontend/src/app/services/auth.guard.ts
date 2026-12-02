@@ -59,6 +59,7 @@ function isInternalOrLegalRoute(url: string): boolean {
   const path = (url || '/').split('?')[0].split('#')[0] || '/';
   return path.startsWith('/workspace')
     || path.startsWith('/admin')
+    || path.startsWith('/onboarding')
     || path.startsWith('/legal')
     || path.startsWith('/privacy')
     || path.startsWith('/terms');
@@ -126,5 +127,22 @@ export const workspaceGuard: CanActivateFn = () => {
   if (auth.currentUser()?.role === 'SYSTEM_ADMIN') {
     return router.createUrlTree(['/admin']);
   }
+  if (auth.currentUser()?.role === 'PENDING_ONBOARDING') {
+    return router.createUrlTree(['/onboarding']);
+  }
   return true;
+};
+
+export const onboardingGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/auth'], { queryParams: { mode: 'signin' } });
+  }
+  auth.verifySessionWithServer();
+  const role = auth.currentUser()?.role;
+  if (role === 'PENDING_ONBOARDING') {
+    return true;
+  }
+  return router.createUrlTree([auth.dashboardRoute()]);
 };

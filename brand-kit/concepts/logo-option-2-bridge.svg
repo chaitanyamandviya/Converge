@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240">
+  <rect width="720" height="240" rx="18" fill="#fff"/>
+  <rect x="36" y="36" width="168" height="168" rx="38" fill="#f4f4f4"/>
+  <path d="M149 70a58 58 0 1 0 0 100" fill="none" stroke="#171717" stroke-width="24" stroke-linecap="round"/>
+  <path d="M143 120h37" fill="none" stroke="#e44d2e" stroke-width="18" stroke-linecap="round"/>
+  <circle cx="180" cy="120" r="9" fill="#171717"/>
+  <text x="240" y="145" font-family="Arial,sans-serif" font-size="58" font-weight="700" letter-spacing="-2" fill="#171717">converge</text>
+  <text x="242" y="178" font-family="Arial,sans-serif" font-size="14" letter-spacing="2" fill="#777">02 · THE BRIDGE</text>
+</svg>

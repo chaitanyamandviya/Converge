@@ -39,7 +39,7 @@ export class SeoService {
     const canonicalUrl = this.buildCanonicalUrl(config.path);
     const robots = config.robots || 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
     const ogImage = config.ogImage || `${this.getSiteUrl()}/og-converge.png`;
-    const ogImageAlt = config.ogImageAlt || 'Converge — Live Instagram Reel Analytics for Brands & Agencies';
+    const ogImageAlt = config.ogImageAlt || 'Converge — Live Creator Campaign Analytics for Brands & Agencies';
 
     this.title.setTitle(config.title);
     this.meta.updateTag({ name: 'description', content: config.description });

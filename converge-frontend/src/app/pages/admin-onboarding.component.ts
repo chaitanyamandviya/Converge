@@ -1,487 +1,537 @@
-import { Component, OnDestroy, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable } from 'rxjs';
-import { ApiService, Agency, Brand } from '../services/api.service';
-import { AuthService } from '../services/auth.service';
-import { SeoService } from '../services/seo.service';
-import { DashboardExitAware, DashboardExitController } from '../services/auth.guard';
+import {
+  LucideChevronRight,
+  LucideClock,
+  LucideEllipsis,
+  LucidePlus,
+  LucideSearch,
+  LucideX
+} from '@lucide/angular';
+import { AdminBreadcrumb, AdminKumoShellComponent } from '../components/admin-kumo-shell.component';
 import { ConfirmModalComponent } from '../components/confirm-modal.component';
-import { AppHeaderComponent } from '../components/app-header.component';
-import { AppFooterComponent } from '../components/app-footer.component';
-import { ThemeToggleComponent } from '../components/theme-toggle.component';
 import {
   CountryPickerComponent,
   enforcePhoneKeydown,
   findCountryByIso,
   validatePhoneDigits
 } from '../components/country-picker.component';
+import { Agency, ApiService, Brand } from '../services/api.service';
+import { DashboardExitAware, DashboardExitController } from '../services/auth.guard';
+import { AuthService } from '../services/auth.service';
+import { SeoService } from '../services/seo.service';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+interface AdminSearchHit {
+  kind: 'brand' | 'agency';
+  id: string;
+  label: string;
+  sub: string;
+}
 
 @Component({
   selector: 'app-admin-onboarding',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmModalComponent, AppHeaderComponent, AppFooterComponent, CountryPickerComponent, ThemeToggleComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    FormsModule,
+    AdminKumoShellComponent,
+    ConfirmModalComponent,
+    CountryPickerComponent,
+    LucideSearch,
+    LucideChevronRight,
+    LucidePlus,
+    LucideEllipsis,
+    LucideClock,
+    LucideX
+  ],
+  styles: [`
+    .km-tile { background: var(--km-tile); }
+    .km-tile-btn { background: var(--km-tile); transition: background-color 140ms ease; }
+    .km-tile-btn:hover { background: var(--km-tile-hover); }
+    .km-row-btn { transition: background-color 140ms ease; }
+    .km-row-btn:hover { background: var(--km-hover); }
+    .km-primary-btn {
+      background: var(--km-primary);
+      color: var(--km-primary-ink);
+      transition: background-color 140ms ease, opacity 140ms ease;
+    }
+    .km-primary-btn:hover { background: var(--km-primary-hover); }
+    .km-border { border-color: var(--km-border); }
+    .km-border-med { border-color: var(--km-border-med); }
+    .km-text { color: var(--km-text); }
+    .km-muted { color: var(--km-muted); }
+    .km-subtle { color: var(--km-subtle); }
+    .km-bg { background: var(--km-bg); }
+    .km-shadow { box-shadow: var(--km-shadow); }
+    .km-search-shell {
+      background: var(--km-bg);
+      border-color: var(--km-border-med);
+      transition: box-shadow 150ms ease, border-color 150ms ease;
+    }
+    .km-search-shell:focus-within {
+      border-color: var(--km-ring-border);
+      box-shadow: 0 0 0 3px var(--km-ring);
+    }
+    .km-input {
+      background: var(--km-bg);
+      border-color: var(--km-border-med);
+      color: var(--km-text);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .km-input:focus {
+      outline: none;
+      border-color: var(--km-ring-border);
+      box-shadow: 0 0 0 3px var(--km-ring);
+    }
+    .km-fade { animation: kmFade 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes kmFade {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  `],
   template: `
-    <div class="bg-cv-canvas font-body text-cv-ink antialiased min-h-screen flex flex-col overflow-x-clip selection:bg-[#f54e26]/25 selection:text-cv-ink">
-      <!-- Fixed Top Header -->
-      <app-header [elevated]="true" brandLink="/admin">
-        <div header-right class="flex items-center gap-2.5 shrink-0">
-          <app-theme-toggle />
-          <button type="button" (click)="showSignOutConfirm.set(true)"
-                  class="h-8.5 px-4 rounded-[4px] bg-cv-ink hover:bg-[#f54e26] text-cv-ink-inverse hover:text-[#111111] border-2 border-[#111111] shadow-[2px_2px_0px_#f54e26] hover:shadow-[2px_2px_0px_var(--cv-shadow-ink)] active:translate-x-[1px] active:translate-y-[1px] inline-flex items-center gap-1.5 font-headline uppercase tracking-[0.04em] text-sm font-bold cursor-pointer whitespace-nowrap transition-all">
-            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter">
-              <path d="M11 4H5v16h6"/>
-              <path d="M10 12h10"/>
-              <path d="M16 8l4 4-4 4"/>
-            </svg>
-            <span>SIGN OUT</span>
+    <app-admin-kumo-shell
+      [activeNav]="viewMode()"
+      [breadcrumbs]="breadcrumbs()"
+      (navSelect)="onNavSelect($event)"
+      (searchClick)="focusSearch()"
+      (signOutRequest)="showSignOutConfirm.set(true)">
+
+      @if (banner(); as msg) {
+        <div class="w-full max-w-[920px] mb-6 px-3.5 py-2.5 rounded-[8px] border text-[12.5px] flex items-center justify-between gap-3 km-fade"
+             [ngClass]="msg.type === 'error' ? 'border-cv-danger-ink/30 text-cv-danger-ink' : 'km-border-med km-tile km-text'">
+          <span>{{ msg.text }}</span>
+          <button type="button" (click)="banner.set(null)" class="opacity-60 hover:opacity-100 cursor-pointer">
+            <svg lucideX [size]="14" [strokeWidth]="1.75"></svg>
           </button>
         </div>
-      </app-header>
+      }
 
-      <main class="w-full bg-cv-canvas flex-1">
-        <div class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5 lg:py-6">
-          <!-- Page Title + Registry Switcher + Even Stats Strip -->
-          <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 mb-5 border-b border-cv-border animate-fade-in-up">
-            <div class="min-w-0">
-              <div class="inline-flex items-center gap-1.5 p-1 rounded-[4px] bg-cv-card border border-cv-border mb-3">
-                <button type="button" (click)="switchRegistry('BRANDS')"
-                        class="h-8 px-4 rounded-[3px] font-headline uppercase text-sm tracking-[0.04em] font-bold transition-colors cursor-pointer"
-                        [ngClass]="activeRegistry() === 'BRANDS' ? 'bg-[#f54e26] text-[#111111]' : 'text-cv-ink-muted hover:text-cv-ink'">
-                  BRANDS ({{ brands().length }})
-                </button>
-                <button type="button" (click)="switchRegistry('AGENCIES')"
-                        class="h-8 px-4 rounded-[3px] font-headline uppercase text-sm tracking-[0.04em] font-bold transition-colors cursor-pointer"
-                        [ngClass]="activeRegistry() === 'AGENCIES' ? 'bg-[#5738af] text-[#fff6e8]' : 'text-cv-ink-muted hover:text-cv-ink'">
-                  AGENCIES ({{ agencies().length }})
-                </button>
-              </div>
-              <h1 class="font-headline uppercase text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-cv-ink tracking-[0.01em] leading-none">
-                @if (activeRegistry() === 'BRANDS') {
-                  BRAND REGISTRY <span class="text-[#f54e26]">&amp; ONBOARDING</span>
-                } @else {
-                  AGENCY REGISTRY <span class="text-[#5738af]">&amp; ONBOARDING</span>
-                }
-              </h1>
-              <p class="mt-2 text-sm text-cv-ink-muted">
-                @if (activeRegistry() === 'BRANDS') {
-                  Onboard independent brand workspaces and assign brand managers.
-                } @else {
-                  Onboard standalone agency workspaces independently — agencies can run solo and connect with partner brands anytime.
-                }
-              </p>
-            </div>
+      <!-- ==================== STEP 1: ADMIN HOME ==================== -->
+      @if (viewMode() === 'home') {
+        <div class="w-full max-w-[780px] pt-6 sm:pt-12 space-y-9 km-fade">
+          <div class="text-center space-y-5">
+            <h1 class="text-[26px] font-semibold tracking-[-0.025em]">Converge Admin</h1>
 
-            <div class="grid grid-cols-3 divide-x divide-cv-divide rounded-[4px] bg-cv-card border border-cv-border w-full lg:w-auto shrink-0 tabular-nums">
-              <div class="px-4 py-2">
-                <span class="block text-[11px] text-cv-ink-muted">Active</span>
-                <span class="font-headline text-2xl font-bold text-cv-green leading-none">
-                  {{ activeRegistry() === 'BRANDS' ? activeCount() : activeAgencyCount() }}
-                </span>
-              </div>
-              <div class="px-4 py-2">
-                <span class="block text-[11px] text-cv-ink-muted">Drafts</span>
-                <span class="font-headline text-2xl font-bold text-cv-gold leading-none">
-                  {{ activeRegistry() === 'BRANDS' ? draftCount() : draftAgencyCount() }}
-                </span>
-              </div>
-              <div class="px-4 py-2">
-                <span class="block text-[11px] text-cv-ink-muted">Total</span>
-                <span class="font-headline text-2xl font-bold text-cv-ink leading-none">
-                  {{ activeRegistry() === 'BRANDS' ? brands().length : agencies().length }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Aligned Two-Column Grid -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start lg:items-stretch animate-fade-in-up">
-            <!-- Left Column: Brand OR Agency Onboarding Form -->
-            <section
-              class="lg:col-span-7 flex flex-col bg-cv-card rounded-[6px] border border-cv-border p-5 relative transition-all duration-300"
-              [class.animate-shake]="shakeForm()">
-              <div class="flex items-center justify-between gap-3 pb-3.5 mb-4 border-b border-cv-border-soft">
-                <h2 class="font-headline uppercase text-2xl font-bold text-cv-ink tracking-[0.02em] leading-none">
-                  {{ activeRegistry() === 'BRANDS' ? 'NEW BRAND WORKSPACE' : 'NEW STANDALONE AGENCY' }}
-                </h2>
-                <span class="px-2.5 py-0.5 rounded-[3px] text-[10px] font-semibold uppercase tracking-wider"
-                      [ngClass]="activeRegistry() === 'BRANDS' ? 'bg-[#f54e26]/15 text-[#f54e26]' : 'bg-[#5738af]/15 text-[#5738af]'">
-                  {{ activeRegistry() === 'BRANDS' ? 'Independent Brand' : 'Independent Agency' }}
-                </span>
-              </div>
-
-              @if (banner(); as msg) {
-                <div
-                  class="mb-4 px-3.5 py-2.5 rounded-[4px] border text-xs font-medium flex items-center justify-between gap-2 animate-pop-in"
-                  [ngClass]="msg.type === 'error'
-                    ? 'bg-cv-danger-bg border-[#ff5c5c]/40 text-cv-danger-ink'
-                    : 'bg-cv-success-bg border-[#007656] text-cv-success-ink'">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="leading-snug">{{ msg.text }}</span>
+            <div class="relative max-w-[680px] mx-auto">
+              <div class="p-1 rounded-[8px] km-tile">
+                <div class="km-search-shell h-11 px-3.5 rounded-[8px] border flex items-center gap-2.5">
+                  <svg lucideSearch [size]="16" [strokeWidth]="1.65" class="opacity-45 shrink-0"></svg>
+                  <input #heroSearchInput type="text" [(ngModel)]="searchQuery" (ngModelChange)="searchSignal.set($event)"
+                         placeholder="Search brands, agencies, or manager emails"
+                         class="w-full bg-transparent outline-none text-[14px] km-text" />
+                  <div class="hidden sm:flex items-center gap-1 shrink-0 text-[11px] km-subtle">
+                    <kbd class="px-1.5 py-0.5 rounded border km-border-med km-tile font-sans">Ctrl</kbd>
+                    <kbd class="px-1.5 py-0.5 rounded border km-border-med km-tile font-sans">K</kbd>
                   </div>
-                  <button type="button" (click)="banner.set(null)" aria-label="Dismiss message" class="opacity-70 hover:opacity-100 cursor-pointer shrink-0 p-0.5">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-                  </button>
                 </div>
-              }
+              </div>
 
-              <form (ngSubmit)="submitCurrent('ACTIVE')" novalidate class="flex-1 flex flex-col justify-between gap-4">
-                <div class="flex flex-col gap-4">
-                  <!-- Row 1: Org Name + Manager Name -->
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div class="flex flex-col gap-1">
-                      <div class="flex items-center justify-between h-4">
-                        <label for="org-name" class="text-xs text-cv-ink font-medium">
-                          {{ activeRegistry() === 'BRANDS' ? 'Brand organization name' : 'Agency organization name' }}
-                        </label>
-                        @if ((brandTouched() || orgDuplicate()) && orgError()) {
-                          <span class="text-xs text-cv-red-soft font-medium">{{ orgError() }}</span>
-                        }
-                      </div>
-                      <div
-                        class="group flex items-center gap-2.5 px-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
-                        [ngClass]="(brandTouched() || orgDuplicate()) && orgError()
-                          ? 'border-[#ff5c5c]'
-                          : (orgValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
-                        <input
-                          id="org-name"
-                          [ngModel]="brandName()"
-                          (ngModelChange)="onSimpleChange(brandName, $event)"
-                          (blur)="brandTouched.set(true)"
-                          name="orgName"
-                          autocomplete="off"
-                          [placeholder]="activeRegistry() === 'BRANDS' ? 'e.g. Acme Skincare' : 'e.g. Prism Talent Studio'"
-                          type="text"
-                          class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none"/>
-                      </div>
-                    </div>
-
-                    <div class="flex flex-col gap-1">
-                      <div class="flex items-center justify-between h-4">
-                        <label for="manager-name" class="text-xs text-cv-ink font-medium">
-                          {{ activeRegistry() === 'BRANDS' ? 'Brand manager name' : 'Agency manager name' }}
-                        </label>
-                        @if (managerNameTouched() && managerNameError()) {
-                          <span class="text-xs text-cv-red-soft font-medium">{{ managerNameError() }}</span>
-                        }
-                      </div>
-                      <div
-                        class="group flex items-center gap-2.5 px-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
-                        [ngClass]="managerNameTouched() && managerNameError()
-                          ? 'border-[#ff5c5c]'
-                          : (managerNameValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
-                        <input
-                          id="manager-name"
-                          [ngModel]="managerName()"
-                          (ngModelChange)="onManagerNameInput($event)"
-                          (blur)="managerNameTouched.set(true)"
-                          name="managerDisplayName"
-                          autocomplete="off"
-                          placeholder="Manager full name"
-                          type="text"
-                          class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none"/>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Row 2: Manager Email + Contact Number -->
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div class="flex flex-col gap-1">
-                      <div class="flex items-center justify-between h-4">
-                        <label for="manager-email" class="text-xs text-cv-ink font-medium">
-                          {{ activeRegistry() === 'BRANDS' ? 'Brand manager email' : 'Agency manager email' }}
-                        </label>
-                        @if ((emailTouched() || emailIsAdmin()) && emailError()) {
-                          <span class="text-xs text-cv-red-soft font-medium">{{ emailError() }}</span>
-                        }
-                      </div>
-                      <div
-                        class="group flex items-center gap-2.5 px-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
-                        [ngClass]="(emailTouched() || emailIsAdmin()) && emailError()
-                          ? 'border-[#ff5c5c]'
-                          : (emailValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
-                        <input
-                          id="manager-email"
-                          [ngModel]="managerEmail()"
-                          (ngModelChange)="onManagerEmailChange($event)"
-                          (blur)="emailTouched.set(true)"
-                          name="managerEmailInput"
-                          autocomplete="off"
-                          [placeholder]="activeRegistry() === 'BRANDS' ? 'manager@brand.com' : 'ops@agency.com'"
-                          type="email"
-                          class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none"/>
-                      </div>
-                    </div>
-
-                    <div class="flex flex-col gap-1">
-                      <div class="flex items-center justify-between h-4">
-                        <label for="org-contact" class="text-xs text-cv-ink font-medium">Contact number</label>
-                        @if (phoneTouched() && phoneError()) {
-                          <span class="text-xs text-cv-red-soft font-medium">{{ phoneError() }}</span>
-                        }
-                      </div>
-                      <div
-                        class="group flex items-center gap-2 pl-2 pr-3 h-10 rounded-[4px] bg-cv-well border transition-colors duration-150"
-                        [ngClass]="phoneTouched() && phoneError()
-                          ? 'border-[#ff5c5c]'
-                          : (phoneValid() ? 'border-[#007656] focus-within:border-[#f54e26]' : 'border-cv-border focus-within:border-[#f54e26]')">
-                        <app-country-picker
-                          [iso]="countryIso()"
-                          (isoChange)="onCountryChange($event)">
-                        </app-country-picker>
-                        <input
-                          id="org-contact"
-                          [value]="phoneLocal()"
-                          (input)="onPhoneInput($event)"
-                          (keydown)="onPhoneKeydown($event)"
-                          (blur)="phoneTouched.set(true)"
-                          [attr.maxlength]="selectedCountry().maxDigits"
-                          inputmode="numeric"
-                          pattern="[0-9]*"
-                          name="contactNumber"
-                          autocomplete="off"
-                          [placeholder]="selectedCountry().placeholder"
-                          type="tel"
-                          class="w-full min-w-0 bg-transparent text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:outline-none tabular-nums"/>
-                      </div>
-                    </div>
-                  </div>
-
-                  @if (activeRegistry() === 'AGENCIES') {
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div class="flex flex-col gap-1">
-                        <label for="agency-badge" class="text-xs text-cv-ink font-medium">Agency specialty / role badge</label>
-                        <input
-                          id="agency-badge"
-                          [ngModel]="agencyRoleBadge()"
-                          (ngModelChange)="agencyRoleBadge.set($event)"
-                          name="agencyRoleBadge"
-                          placeholder="e.g. Talent & Creator Agency"
-                          type="text"
-                          class="h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border focus:border-[#5738af] text-sm text-cv-ink placeholder:text-cv-ink-subtle outline-none"/>
-                      </div>
-                      <div class="flex flex-col gap-1">
-                        <label for="agency-region" class="text-xs text-cv-ink font-medium">Region</label>
-                        <input
-                          id="agency-region"
-                          [ngModel]="agencyRegion()"
-                          (ngModelChange)="agencyRegion.set($event)"
-                          name="agencyRegion"
-                          placeholder="e.g. India / APAC"
-                          type="text"
-                          class="h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border focus:border-[#5738af] text-sm text-cv-ink placeholder:text-cv-ink-subtle outline-none"/>
-                      </div>
-                    </div>
+              @if (searchSignal().trim().length > 0) {
+                <div class="absolute left-0 right-0 mt-1.5 rounded-[8px] border km-border-med km-bg km-shadow overflow-hidden z-40 text-left">
+                  @if (searchHits().length === 0) {
+                    <div class="px-4 py-3 text-[13px] km-muted">No matches for "{{ searchSignal().trim() }}"</div>
+                  } @else {
+                    @for (hit of searchHits(); track hit.kind + hit.id) {
+                      <button type="button" (click)="openHit(hit)"
+                              class="w-full px-4 py-2.5 text-left flex items-center justify-between text-[13px] cursor-pointer km-row-btn">
+                        <span class="font-medium truncate">{{ hit.label }}</span>
+                        <span class="text-[12px] km-muted shrink-0 ml-3">{{ hit.sub }}</span>
+                      </button>
+                    }
                   }
                 </div>
-
-                <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-cv-border-soft">
-                  <button type="button" (click)="submitCurrent('DRAFT')" [disabled]="submitting()"
-                          class="h-10 px-5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover text-cv-ink-muted hover:text-cv-ink text-xs font-semibold border border-cv-border cursor-pointer transition-colors">
-                    Save as Draft
-                  </button>
-                  <button type="submit" [disabled]="submitting()"
-                          class="h-10 flex items-center justify-center gap-2 px-6 rounded-[4px] font-headline uppercase tracking-[0.03em] text-lg font-bold transition-colors cursor-pointer disabled:opacity-60"
-                          [ngClass]="activeRegistry() === 'BRANDS'
-                            ? 'bg-[#f54e26] hover:bg-[#ff643e] text-[#111111]'
-                            : 'bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8]'">
-                    @if (submitting()) {
-                      <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
-                      <span>CREATING...</span>
-                    } @else {
-                      <span>{{ activeRegistry() === 'BRANDS' ? 'ONBOARD BRAND ↗' : 'ONBOARD AGENCY ↗' }}</span>
-                    }
-                  </button>
-                </div>
-              </form>
-
-              <!-- Success Overlay (Brand) -->
-              @if (provisionedBrand(); as pb) {
-                <div class="absolute inset-0 rounded-[6px] bg-cv-card/95 backdrop-blur-md p-6 flex flex-col items-center justify-center text-center z-30 animate-pop-in">
-                  <div class="w-12 h-12 rounded-[6px] flex items-center justify-center mb-3"
-                       [ngClass]="pb.status === 'DRAFT' ? 'bg-[#fabf29] text-[#111111]' : 'bg-[#007656] text-[#fff6e8]'">
-                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-                  </div>
-                  <h3 class="font-headline uppercase text-3xl font-bold text-cv-ink tracking-[0.02em]">
-                    {{ pb.name }} {{ pb.status === 'DRAFT' ? 'SAVED AS DRAFT' : 'IS LIVE' }}
-                  </h3>
-                  <p class="text-sm text-cv-ink-muted max-w-md mt-2">
-                    Workspace code <strong class="text-cv-ink">{{ pb.code }}</strong> assigned to <strong class="text-cv-ink">{{ pb.managerName }} ({{ pb.managerEmail }})</strong>.
-                  </p>
-                  <div class="mt-6 flex items-center justify-center gap-3">
-                    <button type="button" (click)="openBrand(pb.id)" class="h-10 px-5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border text-cv-ink text-xs font-semibold cursor-pointer transition-colors">Open Brand Details</button>
-                    <button type="button" (click)="provisionedBrand.set(null)" class="h-10 px-6 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-lg font-bold cursor-pointer transition-colors">DONE</button>
-                  </div>
-                </div>
               }
+            </div>
+          </div>
 
-              <!-- Success Overlay (Agency) -->
-              @if (provisionedAgency(); as pa) {
-                <div class="absolute inset-0 rounded-[6px] bg-cv-card/95 backdrop-blur-md p-6 flex flex-col items-center justify-center text-center z-30 animate-pop-in">
-                  <div class="w-12 h-12 rounded-[6px] flex items-center justify-center mb-3"
-                       [ngClass]="pa.status === 'DRAFT' ? 'bg-[#fabf29] text-[#111111]' : 'bg-[#5738af] text-[#fff6e8]'">
-                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-                  </div>
-                  <h3 class="font-headline uppercase text-3xl font-bold text-cv-ink tracking-[0.02em]">
-                    {{ pa.name }} {{ pa.status === 'DRAFT' ? 'SAVED AS DRAFT' : 'IS LIVE' }}
-                  </h3>
-                  <p class="text-sm text-cv-ink-muted max-w-md mt-2">
-                    Standalone agency code <strong class="text-cv-ink">{{ pa.code }}</strong> assigned to <strong class="text-cv-ink">{{ pa.contactName }} ({{ pa.contactEmail }})</strong>.
-                  </p>
-                  <div class="mt-6 flex items-center justify-center gap-3">
-                    <button type="button" (click)="openAgency(pa.id)" class="h-10 px-5 rounded-[4px] bg-cv-control hover:bg-cv-control-hover border border-cv-border text-cv-ink text-xs font-semibold cursor-pointer transition-colors">Open Agency Details</button>
-                    <button type="button" (click)="provisionedAgency.set(null)" class="h-10 px-6 rounded-[4px] bg-[#5738af] hover:bg-[#6b49c9] text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-lg font-bold cursor-pointer transition-colors">DONE</button>
-                  </div>
-                </div>
-              }
-            </section>
-
-            <!-- Right Column: Unified Directory Panel -->
-            <section class="lg:col-span-5 flex flex-col bg-cv-card rounded-[6px] border border-cv-border p-5">
-              <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-cv-border-soft">
-                <h2 class="font-headline uppercase text-2xl font-bold text-cv-ink tracking-[0.02em] leading-none">
-                  {{ activeRegistry() === 'BRANDS' ? 'BRAND DIRECTORY' : 'AGENCY DIRECTORY' }}
-                </h2>
+          <!-- 3-Column Cloudflare Home Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-7 pt-2">
+            <!-- Column 1: Brands -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between text-[13px]">
+                <button type="button" (click)="onNavSelect('brands')"
+                        class="inline-flex items-center gap-1 font-medium cursor-pointer hover:opacity-75">
+                  <span>Brands</span>
+                  <svg lucideChevronRight [size]="14" [strokeWidth]="1.75" class="opacity-45"></svg>
+                </button>
+                <svg lucideEllipsis [size]="14" [strokeWidth]="1.75" class="opacity-35"></svg>
               </div>
-
-              <div class="mb-3.5">
-                <div class="group flex items-center gap-2.5 px-3 h-10 rounded-[4px] bg-cv-well border border-cv-border focus-within:border-[#f54e26] transition-colors">
-                  <svg class="doodle-svg w-4 h-4 text-cv-ink-muted group-focus-within:text-[#f54e26] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="6.5"/>
-                    <path d="M16 16l4 4"/>
-                  </svg>
-                  <input [(ngModel)]="searchQuery" (ngModelChange)="searchSignal.set($event)"
-                         [placeholder]="activeRegistry() === 'BRANDS' ? 'Filter by brand, code, or manager...' : 'Filter by agency, code, or email...'"
-                         type="text"
-                         class="w-full min-w-0 bg-transparent text-cv-ink placeholder:text-cv-ink-subtle text-sm focus:outline-none"/>
-                </div>
-              </div>
-
-              @if (activeRegistry() === 'BRANDS') {
-                @if (filteredBrands().length === 0) {
-                  <div class="p-8 rounded-[4px] bg-cv-well border border-dashed border-cv-border-strong text-center flex flex-col items-center">
-                    <h3 class="font-headline uppercase text-lg font-bold text-cv-ink">NO BRANDS FOUND</h3>
-                    <p class="text-xs text-cv-ink-muted mt-1">Create a brand using the form on the left.</p>
+              <div class="space-y-1.5">
+                @if (brandsLoading() && brands().length === 0) {
+                  <p class="px-1 py-2 text-[12px] km-muted" role="status">Loading brands…</p>
+                } @else if (brandsLoadError() && brands().length === 0) {
+                  <div class="px-1 py-2 text-[12px] text-cv-danger-ink" role="alert">
+                    {{ brandsLoadError() }}
+                    <button type="button" (click)="loadBrands()" class="ml-2 underline underline-offset-2">Try again</button>
                   </div>
                 } @else {
-                  <div class="rounded-[4px] bg-cv-well border border-cv-border overflow-hidden max-h-[340px] lg:max-h-[calc(100vh-315px)] overflow-y-auto">
-                    @for (b of filteredBrands(); track b.id) {
-                      <div (click)="openBrand(b.id)"
-                           class="group flex items-center justify-between px-3.5 py-3 border-b last:border-b-0 border-cv-divide hover:bg-cv-hover-subtle transition-colors cursor-pointer">
-                        <div class="flex items-center gap-3 min-w-0">
-                          <div class="w-9 h-9 rounded-[4px] bg-[#f54e26] text-[#111111] font-headline text-lg font-bold flex items-center justify-center shrink-0">
-                            {{ b.name.charAt(0).toUpperCase() }}
-                          </div>
-                          <div class="min-w-0">
-                            <div class="flex items-center gap-2">
-                              <h3 class="font-headline uppercase text-lg font-bold text-cv-ink tracking-[0.015em] truncate group-hover:text-[#f54e26] transition-colors leading-tight">{{ b.name }}</h3>
-                              <span class="text-[10px] font-mono text-cv-ink-muted shrink-0">{{ b.code }}</span>
-                            </div>
-                            <p class="text-xs text-cv-ink-muted truncate mt-0.5">{{ b.managerName }} • {{ b.managerEmail }}</p>
-                          </div>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0 ml-2">
-                          @if (b.status === 'DRAFT') {
-                            <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold bg-[#fabf29] text-[#111111]">DRAFT</span>
-                          }
-                          <span class="font-headline text-base text-cv-ink-muted group-hover:text-[#f54e26] transition-colors">↗</span>
-                        </div>
-                      </div>
-                    }
-                  </div>
+                  @for (b of brands().slice(0, 3); track b.id) {
+                    <button type="button" (click)="openBrand(b.id)"
+                            class="w-full px-3.5 py-3 rounded-[8px] text-left flex items-center justify-between gap-2 cursor-pointer km-tile-btn">
+                      <span class="text-[13px] font-medium truncate">{{ b.name }}</span>
+                      <span class="text-[12px] shrink-0 km-muted">{{ b.status === 'DRAFT' ? 'Draft' : 'Active' }}</span>
+                    </button>
+                  }
                 }
-              } @else {
-                @if (filteredAgencies().length === 0) {
-                  <div class="p-8 rounded-[4px] bg-cv-well border border-dashed border-cv-border-strong text-center flex flex-col items-center">
-                    <h3 class="font-headline uppercase text-lg font-bold text-cv-ink">NO AGENCIES FOUND</h3>
-                    <p class="text-xs text-cv-ink-muted mt-1">Onboard a standalone agency using the form on the left.</p>
+                <button type="button" (click)="openCreateModal('BRANDS')"
+                        class="w-full h-11 px-3.5 rounded-[8px] flex items-center justify-center gap-2 text-[13px] km-muted cursor-pointer km-tile-btn">
+                  <svg lucidePlus [size]="14" [strokeWidth]="1.75"></svg>
+                  <span>Add a brand</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Column 2: Agencies -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between text-[13px]">
+                <button type="button" (click)="onNavSelect('agencies')"
+                        class="inline-flex items-center gap-1 font-medium cursor-pointer hover:opacity-75">
+                  <span>Agencies</span>
+                  <svg lucideChevronRight [size]="14" [strokeWidth]="1.75" class="opacity-45"></svg>
+                </button>
+                <svg lucideEllipsis [size]="14" [strokeWidth]="1.75" class="opacity-35"></svg>
+              </div>
+              <div class="space-y-1.5">
+                @if (agenciesLoading() && agencies().length === 0) {
+                  <p class="px-1 py-2 text-[12px] km-muted" role="status">Loading agencies…</p>
+                } @else if (agenciesLoadError() && agencies().length === 0) {
+                  <div class="px-1 py-2 text-[12px] text-cv-danger-ink" role="alert">
+                    {{ agenciesLoadError() }}
+                    <button type="button" (click)="loadAgencies()" class="ml-2 underline underline-offset-2">Try again</button>
                   </div>
                 } @else {
-                  <div class="rounded-[4px] bg-cv-well border border-cv-border overflow-hidden max-h-[340px] lg:max-h-[calc(100vh-315px)] overflow-y-auto">
-                    @for (a of filteredAgencies(); track a.id) {
-                      <div (click)="openAgency(a.id)"
-                           class="group flex items-center justify-between px-3.5 py-3 border-b last:border-b-0 border-cv-divide hover:bg-cv-hover-subtle transition-colors cursor-pointer">
-                        <div class="flex items-center gap-3 min-w-0">
-                          <div class="w-9 h-9 rounded-[4px] bg-[#5738af] text-[#fff6e8] font-headline text-base font-bold flex items-center justify-center shrink-0">
-                            {{ a.monogram || a.name.charAt(0).toUpperCase() }}
-                          </div>
-                          <div class="min-w-0">
-                            <div class="flex items-center gap-2">
-                              <h3 class="font-headline uppercase text-lg font-bold text-cv-ink tracking-[0.015em] truncate group-hover:text-[#5738af] transition-colors leading-tight">{{ a.name }}</h3>
-                              @if (a.code) {
-                                <span class="text-[10px] font-mono text-cv-ink-muted shrink-0">{{ a.code }}</span>
-                              }
-                            </div>
-                            <p class="text-xs text-cv-ink-muted truncate mt-0.5">{{ a.contactName }} • {{ a.contactEmail }}</p>
-                          </div>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0 ml-2">
-                          @if (a.status === 'DRAFT') {
-                            <span class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold bg-[#fabf29] text-[#111111]">DRAFT</span>
-                          }
-                          <span class="font-headline text-base text-cv-ink-muted group-hover:text-[#5738af] transition-colors">↗</span>
-                        </div>
-                      </div>
-                    }
-                  </div>
+                  @for (a of agencies().slice(0, 3); track a.id) {
+                    <button type="button" (click)="openAgency(a.id)"
+                            class="w-full px-3.5 py-3 rounded-[8px] text-left flex items-center justify-between gap-2 cursor-pointer km-tile-btn">
+                      <span class="text-[13px] font-medium truncate">{{ a.name }}</span>
+                      <span class="text-[12px] shrink-0 km-muted">{{ a.status === 'DRAFT' ? 'Draft' : 'Active' }}</span>
+                    </button>
+                  }
                 }
-              }
-            </section>
+                <button type="button" (click)="openCreateModal('AGENCIES')"
+                        class="w-full h-11 px-3.5 rounded-[8px] flex items-center justify-center gap-2 text-[13px] km-muted cursor-pointer km-tile-btn">
+                  <svg lucidePlus [size]="14" [strokeWidth]="1.75"></svg>
+                  <span>Add an agency</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Column 3: Recents -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between text-[13px]">
+                <span class="font-medium">Recents</span>
+                <svg lucideEllipsis [size]="14" [strokeWidth]="1.75" class="opacity-35"></svg>
+              </div>
+              <div class="divide-y km-border">
+                @if (recentWorkspaces().length === 0) {
+                  <p class="py-3 text-[12.5px] km-muted">Recently created workspaces will appear here.</p>
+                } @else {
+                  @for (rec of recentWorkspaces(); track rec.kind + rec.id) {
+                    <button type="button" (click)="openHit(rec)"
+                            class="w-full py-2.5 flex items-center justify-between gap-2 text-left text-[13px] cursor-pointer hover:opacity-75 transition-opacity km-border">
+                      <span class="flex items-center gap-2 min-w-0 truncate">
+                        <svg lucideClock [size]="14" [strokeWidth]="1.6" class="opacity-45 shrink-0"></svg>
+                        <span class="truncate">
+                          <span class="km-muted">{{ rec.kind === 'brand' ? 'Brands' : 'Agencies' }} / </span>
+                          <span class="font-medium">{{ rec.label }}</span>
+                        </span>
+                      </span>
+                      <svg lucideChevronRight [size]="13" [strokeWidth]="1.75" class="opacity-35 shrink-0"></svg>
+                    </button>
+                  }
+                }
+              </div>
+            </div>
           </div>
         </div>
-      </main>
+      }
 
-      <!-- Sign Out Confirmation Modal -->
+      <!-- ==================== STEP 2: BRANDS LIST ==================== -->
+      @if (viewMode() === 'brands') {
+        <div class="w-full max-w-[920px] space-y-6 km-fade">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 class="text-[22px] font-semibold tracking-[-0.02em]">Brands</h1>
+              <p class="text-[13px] km-muted mt-0.5 tabular-nums">
+                {{ activeCount() }} active · {{ draftCount() }} draft · {{ brands().length }} total
+              </p>
+            </div>
+            <button type="button" (click)="openCreateModal('BRANDS')"
+                    class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer">
+              Add brand
+            </button>
+          </div>
+
+          <div class="relative max-w-[360px]">
+            <div class="km-search-shell h-9 px-3 rounded-[8px] border flex items-center gap-2">
+              <svg lucideSearch [size]="14" [strokeWidth]="1.7" class="opacity-45 shrink-0"></svg>
+              <input #listSearchInput type="text" [(ngModel)]="searchQuery" (ngModelChange)="searchSignal.set($event)"
+                     placeholder="Filter brands…"
+                     class="w-full bg-transparent outline-none text-[13px] km-text" />
+            </div>
+          </div>
+
+          <div class="divide-y border-t border-b km-border">
+            @if ((brandsLoading() || brandsLoadError()) && brands().length > 0) {
+              <p class="px-2 py-2 text-[12px] km-muted" role="status">
+                {{ brandsLoading() ? 'Refreshing brands…' : 'Could not refresh. Showing the last loaded brand list.' }}
+              </p>
+            }
+            @if (brandsLoading() && brands().length === 0) {
+              <div class="py-12 text-center text-[13px] km-muted" role="status">Loading brands…</div>
+            } @else if (brandsLoadError() && brands().length === 0) {
+              <div class="py-12 text-center text-[13px] text-cv-danger-ink" role="alert">
+                <p>{{ brandsLoadError() }}</p>
+                <button type="button" (click)="loadBrands()" class="mt-2 underline underline-offset-2">Try again</button>
+              </div>
+            } @else if (filteredBrands().length === 0) {
+              <div class="py-12 text-center text-[13px] km-muted">{{ searchSignal().trim() ? 'No brands match this search.' : 'No brand workspaces yet.' }}</div>
+            } @else {
+              @for (b of filteredBrands(); track b.id) {
+                <button type="button" (click)="openBrand(b.id)"
+                        class="w-full py-3.5 px-2 flex items-center justify-between gap-4 text-left cursor-pointer km-row-btn km-border">
+                  <div class="min-w-0">
+                    <div class="text-[13.5px] font-medium truncate">{{ b.name }}</div>
+                    <div class="text-[12px] km-muted mt-0.5 truncate">
+                      {{ b.managerName || 'Unassigned' }} @if (b.managerEmail) { · {{ b.managerEmail }} }
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-5 shrink-0 text-[12.5px]">
+                    <span class="km-muted">{{ b.status === 'DRAFT' ? 'Draft' : 'Active' }}</span>
+                    <svg lucideChevronRight [size]="14" [strokeWidth]="1.75" class="opacity-35"></svg>
+                  </div>
+                </button>
+              }
+            }
+          </div>
+        </div>
+      }
+
+      <!-- ==================== STEP 2: AGENCIES LIST ==================== -->
+      @if (viewMode() === 'agencies') {
+        <div class="w-full max-w-[920px] space-y-6 km-fade">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 class="text-[22px] font-semibold tracking-[-0.02em]">Agencies</h1>
+              <p class="text-[13px] km-muted mt-0.5 tabular-nums">
+                {{ activeAgencyCount() }} active · {{ draftAgencyCount() }} draft · {{ agencies().length }} total
+              </p>
+            </div>
+            <button type="button" (click)="openCreateModal('AGENCIES')"
+                    class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer">
+              Add agency
+            </button>
+          </div>
+
+          <div class="relative max-w-[360px]">
+            <div class="km-search-shell h-9 px-3 rounded-[8px] border flex items-center gap-2">
+              <svg lucideSearch [size]="14" [strokeWidth]="1.7" class="opacity-45 shrink-0"></svg>
+              <input #listSearchInput type="text" [(ngModel)]="searchQuery" (ngModelChange)="searchSignal.set($event)"
+                     placeholder="Filter agencies…"
+                     class="w-full bg-transparent outline-none text-[13px] km-text" />
+            </div>
+          </div>
+
+          <div class="divide-y border-t border-b km-border">
+            @if ((agenciesLoading() || agenciesLoadError()) && agencies().length > 0) {
+              <p class="px-2 py-2 text-[12px] km-muted" role="status">
+                {{ agenciesLoading() ? 'Refreshing agencies…' : 'Could not refresh. Showing the last loaded agency list.' }}
+              </p>
+            }
+            @if (agenciesLoading() && agencies().length === 0) {
+              <div class="py-12 text-center text-[13px] km-muted" role="status">Loading agencies…</div>
+            } @else if (agenciesLoadError() && agencies().length === 0) {
+              <div class="py-12 text-center text-[13px] text-cv-danger-ink" role="alert">
+                <p>{{ agenciesLoadError() }}</p>
+                <button type="button" (click)="loadAgencies()" class="mt-2 underline underline-offset-2">Try again</button>
+              </div>
+            } @else if (filteredAgencies().length === 0) {
+              <div class="py-12 text-center text-[13px] km-muted">{{ searchSignal().trim() ? 'No agencies match this search.' : 'No agency workspaces yet.' }}</div>
+            } @else {
+              @for (a of filteredAgencies(); track a.id) {
+                <button type="button" (click)="openAgency(a.id)"
+                        class="w-full py-3.5 px-2 flex items-center justify-between gap-4 text-left cursor-pointer km-row-btn km-border">
+                  <div class="min-w-0">
+                    <div class="text-[13.5px] font-medium truncate">{{ a.name }}</div>
+                    <div class="text-[12px] km-muted mt-0.5 truncate">
+                      {{ a.contactName || 'Unassigned' }} @if (a.contactEmail) { · {{ a.contactEmail }} }
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-5 shrink-0 text-[12.5px]">
+                    <span class="km-muted">{{ a.status === 'DRAFT' ? 'Draft' : 'Active' }}</span>
+                    <svg lucideChevronRight [size]="14" [strokeWidth]="1.75" class="opacity-35"></svg>
+                  </div>
+                </button>
+              }
+            }
+          </div>
+        </div>
+      }
+
+      <!-- ==================== CREATE WORKSPACE MODAL ==================== -->
+      @if (createModalOpen()) {
+        <div class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4 km-backdrop-in" (click)="handleCreateBackdropClick($event)">
+          <div class="w-full max-w-[460px] max-h-[90dvh] overflow-y-auto rounded-[8px] border km-border-med km-bg km-shadow p-5 sm:p-6 space-y-5 km-modal-in"
+               #createDialog role="dialog" aria-modal="true" aria-labelledby="create-workspace-title" tabindex="-1" (click)="$event.stopPropagation()">
+            <div class="flex items-center justify-between">
+              <h2 id="create-workspace-title" class="text-[15px] font-semibold">
+                {{ activeRegistry() === 'BRANDS' ? 'Add a brand workspace' : 'Add an agency workspace' }}
+              </h2>
+              <button type="button" [disabled]="submitting()" (click)="closeCreateModal()" aria-label="Close dialog" class="opacity-60 hover:opacity-100 cursor-pointer disabled:opacity-40">
+                <svg lucideX [size]="16" [strokeWidth]="1.75"></svg>
+              </button>
+            </div>
+
+            <div class="space-y-3.5 text-[13px]">
+              <label class="block space-y-1.5">
+                <span class="km-muted">{{ activeRegistry() === 'BRANDS' ? 'Brand name' : 'Agency name' }}</span>
+                <input type="text" [ngModel]="brandName()" (ngModelChange)="onSimpleChange(brandName, $event)"
+                       (blur)="brandTouched.set(true)" placeholder="e.g. Aura Botanics"
+                       class="w-full h-10 px-3 rounded-[6px] border km-input" />
+                @if (brandTouched() && orgError()) {
+                  <span class="text-[12px] text-cv-danger-ink">{{ orgError() }}</span>
+                }
+              </label>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="block space-y-1.5">
+                  <span class="km-muted">Manager name</span>
+                  <input type="text" [ngModel]="managerName()" (ngModelChange)="onManagerNameInput($event)"
+                         (blur)="managerNameTouched.set(true)" placeholder="Full name"
+                         class="w-full h-10 px-3 rounded-[6px] border km-input" />
+                  @if (managerNameTouched() && managerNameError()) {
+                    <span class="text-[12px] text-cv-danger-ink">{{ managerNameError() }}</span>
+                  }
+                </label>
+
+                <label class="block space-y-1.5">
+                  <span class="km-muted">Manager email</span>
+                  <input type="email" [ngModel]="managerEmail()" (ngModelChange)="onManagerEmailChange($event)"
+                         (blur)="emailTouched.set(true)" placeholder="name@company.com"
+                         class="w-full h-10 px-3 rounded-[6px] border km-input" />
+                  @if (emailTouched() && emailError()) {
+                    <span class="text-[12px] text-cv-danger-ink">{{ emailError() }}</span>
+                  }
+                </label>
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="km-muted block">Contact number</span>
+                <div class="flex items-center gap-2">
+                  <app-country-picker [iso]="countryIso()" (isoChange)="onCountryChange($event)"></app-country-picker>
+                  <input type="tel" [value]="phoneLocal()" (keydown)="onPhoneKeydown($event)" (input)="onPhoneInput($event)"
+                         (blur)="phoneTouched.set(true)" placeholder="Phone number"
+                         class="flex-1 h-10 px-3 rounded-[6px] border km-input" />
+                </div>
+                @if (phoneTouched() && phoneError()) {
+                  <span class="text-[12px] text-cv-danger-ink">{{ phoneError() }}</span>
+                }
+              </div>
+
+              @if (activeRegistry() === 'AGENCIES') {
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="block space-y-1.5">
+                    <span class="km-muted">Region</span>
+                    <input type="text" [ngModel]="agencyRegion()" (ngModelChange)="agencyRegion.set($event)"
+                           class="w-full h-10 px-3 rounded-[6px] border km-input" />
+                  </label>
+                  <label class="block space-y-1.5">
+                    <span class="km-muted">Specialty</span>
+                    <input type="text" [ngModel]="agencyRoleBadge()" (ngModelChange)="agencyRoleBadge.set($event)"
+                           class="w-full h-10 px-3 rounded-[6px] border km-input" />
+                  </label>
+                </div>
+              }
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2">
+              <button type="button" [disabled]="submitting()" (click)="submitCurrent('DRAFT')"
+                      class="h-8 px-3 rounded-[8px] border km-border-med text-[13px] cursor-pointer km-row-btn disabled:opacity-50">
+                Save draft
+              </button>
+              <button type="button" [disabled]="submitting()" (click)="submitCurrent('ACTIVE')"
+                      class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer disabled:opacity-50">
+                {{ submitting() ? 'Creating…' : 'Create & activate' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
       <app-confirm-modal
         [open]="showSignOutConfirm()"
-        [title]="exitCtrl.promptVisible() ? 'Sign out &amp; leave Admin?' : 'Sign out of Admin?'"
-        [message]="exitCtrl.promptVisible() ? 'Going back to the home page will sign you out of your current session.' : 'You will be returned to the sign-in screen.'"
-        confirmLabel="Sign Out"
-        [cancelLabel]="exitCtrl.promptVisible() ? 'Stay Here' : 'Cancel'"
+        [title]="exitCtrl.promptVisible() ? 'Sign out and leave Admin?' : 'Sign out of Admin?'"
+        [message]="exitCtrl.promptVisible() ? 'Returning to the home page will sign you out of your current session.' : 'You will be returned to the sign-in screen.'"
+        confirmLabel="Sign out"
+        [cancelLabel]="exitCtrl.promptVisible() ? 'Stay here' : 'Cancel'"
         tone="primary"
         (confirm)="confirmSignOutModal()"
         (cancel)="cancelSignOutModal()">
       </app-confirm-modal>
-
-      <app-footer></app-footer>
-    </div>
+    </app-admin-kumo-shell>
   `
 })
 export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExitAware {
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly seo = inject(SeoService);
+
+  @ViewChild('heroSearchInput') heroSearchInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('listSearchInput') listSearchInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('createDialog') private createDialog?: ElementRef<HTMLElement>;
+  private previouslyFocused: HTMLElement | null = null;
+
   readonly exitCtrl = new DashboardExitController();
-  activeRegistry = signal<'BRANDS' | 'AGENCIES'>('BRANDS');
-  brands = signal<Brand[]>([]);
-  agencies = signal<Agency[]>([]);
-  searchSignal = signal<string>('');
+  readonly viewMode = signal<'home' | 'brands' | 'agencies'>('home');
+  readonly activeRegistry = signal<'BRANDS' | 'AGENCIES'>('BRANDS');
+  readonly createModalOpen = signal(false);
+  readonly brandsLoading = signal(false);
+  readonly agenciesLoading = signal(false);
+  readonly brandsLoadError = signal('');
+  readonly agenciesLoadError = signal('');
+
+  readonly brands = signal<Brand[]>([]);
+  readonly agencies = signal<Agency[]>([]);
+  readonly searchSignal = signal('');
   searchQuery = '';
 
-  brandName = signal('');
-  managerName = signal('');
-  managerEmail = signal('');
-  countryIso = signal('IN');
-  phoneLocal = signal('');
-  agencyRoleBadge = signal('Talent & Creator Agency');
-  agencyRegion = signal('India');
+  readonly brandName = signal('');
+  readonly managerName = signal('');
+  readonly managerEmail = signal('');
+  readonly countryIso = signal('IN');
+  readonly phoneLocal = signal('');
+  readonly agencyRoleBadge = signal('Talent & Creator Agency');
+  readonly agencyRegion = signal('India');
 
-  brandTouched = signal(false);
-  managerNameTouched = signal(false);
-  emailTouched = signal(false);
-  phoneTouched = signal(false);
+  readonly brandTouched = signal(false);
+  readonly managerNameTouched = signal(false);
+  readonly emailTouched = signal(false);
+  readonly phoneTouched = signal(false);
 
-  submitting = signal(false);
-  shakeForm = signal(false);
-  banner = signal<{ type: 'error' | 'success'; text: string } | null>(null);
-  provisionedBrand = signal<Brand | null>(null);
-  provisionedAgency = signal<Agency | null>(null);
-  showSignOutConfirm = signal(false);
+  readonly submitting = signal(false);
+  readonly banner = signal<{ type: 'error' | 'success'; text: string } | null>(null);
+  readonly showSignOutConfirm = signal(false);
 
   private currentAdminEmail = computed(() => (this.auth.currentUser()?.email || '').trim().toLowerCase());
-  selectedCountry = computed(() => findCountryByIso(this.countryIso()));
+  readonly selectedCountry = computed(() => findCountryByIso(this.countryIso()));
 
-  orgDuplicate = computed(() => {
+  readonly breadcrumbs = computed<AdminBreadcrumb[]>(() => {
+    const mode = this.viewMode();
+    if (mode === 'brands') return [{ label: 'Account home', route: ['/admin'] }, { label: 'Brands' }];
+    if (mode === 'agencies') return [{ label: 'Account home', route: ['/admin'] }, { label: 'Agencies' }];
+    return [];
+  });
+
+  readonly orgDuplicate = computed(() => {
     const v = this.brandName().trim().toLowerCase();
     if (v.length < 2) return false;
     return this.activeRegistry() === 'BRANDS'
@@ -489,46 +539,37 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
       : this.agencies().some(a => a.name.trim().toLowerCase() === v);
   });
 
-  orgError = computed(() => {
+  readonly orgError = computed(() => {
     const v = this.brandName().trim();
     if (!v) return 'Required';
-    if (v.length < 2) return 'Min 2 chars';
+    if (v.length < 2) return 'Min 2 characters';
     if (this.orgDuplicate()) return 'Already exists';
     return '';
   });
-  orgValid = computed(() => this.brandName().trim().length >= 2 && !this.orgDuplicate());
 
-  managerNameError = computed(() => {
+  readonly managerNameError = computed(() => {
     const v = this.managerName().trim();
     if (!v) return 'Required';
-    if (v.length < 2) return 'Min 2 chars';
+    if (v.length < 2) return 'Min 2 characters';
     return '';
   });
-  managerNameValid = computed(() => this.managerName().trim().length >= 2);
 
-  emailIsAdmin = computed(() => {
-    const v = this.managerEmail().trim().toLowerCase();
-    return !!this.currentAdminEmail() && v === this.currentAdminEmail();
-  });
-
-  emailError = computed(() => {
+  readonly emailError = computed(() => {
     const v = this.managerEmail().trim();
     if (!v) return 'Required';
     if (!EMAIL_REGEX.test(v)) return 'Invalid email';
-    if (this.emailIsAdmin()) return 'Admin email not allowed';
+    if (this.currentAdminEmail() && v.toLowerCase() === this.currentAdminEmail()) return 'Admin email not allowed';
     return '';
   });
-  emailValid = computed(() => EMAIL_REGEX.test(this.managerEmail().trim()) && !this.emailError());
 
-  phoneError = computed(() => validatePhoneDigits(this.countryIso(), this.phoneLocal(), true));
-  phoneValid = computed(() => this.phoneLocal().length > 0 && !this.phoneError());
+  readonly phoneError = computed(() => validatePhoneDigits(this.countryIso(), this.phoneLocal(), true));
 
-  activeCount = computed(() => this.brands().filter(b => b.status === 'ACTIVE').length);
-  draftCount = computed(() => this.brands().filter(b => b.status === 'DRAFT').length);
-  activeAgencyCount = computed(() => this.agencies().filter(a => a.status !== 'DRAFT').length);
-  draftAgencyCount = computed(() => this.agencies().filter(a => a.status === 'DRAFT').length);
+  readonly activeCount = computed(() => this.brands().filter(b => b.status === 'ACTIVE').length);
+  readonly draftCount = computed(() => this.brands().filter(b => b.status === 'DRAFT').length);
+  readonly activeAgencyCount = computed(() => this.agencies().filter(a => a.status !== 'DRAFT').length);
+  readonly draftAgencyCount = computed(() => this.agencies().filter(a => a.status === 'DRAFT').length);
 
-  filteredBrands = computed(() => {
+  readonly filteredBrands = computed(() => {
     const q = this.searchSignal().trim().toLowerCase();
     return this.brands().filter(b =>
       !q ||
@@ -539,7 +580,7 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
     );
   });
 
-  filteredAgencies = computed(() => {
+  readonly filteredAgencies = computed(() => {
     const q = this.searchSignal().trim().toLowerCase();
     return this.agencies().filter(a =>
       !q ||
@@ -550,27 +591,62 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
     );
   });
 
-  constructor(
-    private api: ApiService,
-    private auth: AuthService,
-    private router: Router,
-    private route: ActivatedRoute,
-    private seo: SeoService
-  ) {}
+  readonly searchHits = computed<AdminSearchHit[]>(() => {
+    const q = this.searchSignal().trim().toLowerCase();
+    if (!q) return [];
+    const hits: AdminSearchHit[] = [];
+    for (const b of this.filteredBrands().slice(0, 4)) {
+      hits.push({ kind: 'brand', id: b.id, label: `Brand / ${b.name}`, sub: b.managerEmail || b.status });
+    }
+    for (const a of this.filteredAgencies().slice(0, 4)) {
+      hits.push({ kind: 'agency', id: a.id, label: `Agency / ${a.name}`, sub: a.contactEmail || a.status });
+    }
+    return hits;
+  });
+
+  readonly recentWorkspaces = computed<AdminSearchHit[]>(() => {
+    const items: AdminSearchHit[] = [];
+    for (const b of this.brands().slice(0, 2)) {
+      items.push({ kind: 'brand', id: b.id, label: b.name, sub: b.status });
+    }
+    for (const a of this.agencies().slice(0, 2)) {
+      items.push({ kind: 'agency', id: a.id, label: a.name, sub: a.status });
+    }
+    return items.slice(0, 4);
+  });
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(e: KeyboardEvent): void {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (this.createModalOpen()) return;
+      this.focusSearch();
+    } else if (this.createModalOpen() && e.key === 'Escape') {
+      e.preventDefault();
+      this.closeCreateModal();
+    } else if (this.createModalOpen() && e.key === 'Tab') {
+      this.trapCreateDialogFocus(e);
+    }
+  }
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'Admin Registry | Converge',
-      description: 'Internal system administrator registry for Converge brand and agency workspaces.',
+      title: 'Admin | Converge',
+      description: 'Internal workspace administration for Converge.',
       path: '/admin',
       robots: 'noindex, nofollow'
     });
     const url = this.router.url || '';
     if (url.includes('/admin/agencies')) {
+      this.viewMode.set('agencies');
       this.activeRegistry.set('AGENCIES');
+    } else if (url.includes('/admin/brands')) {
+      this.viewMode.set('brands');
+      this.activeRegistry.set('BRANDS');
     }
     this.route.queryParams.subscribe(p => {
       if (String(p['tab'] || '').toUpperCase() === 'AGENCIES') {
+        this.viewMode.set('agencies');
         this.activeRegistry.set('AGENCIES');
       }
     });
@@ -578,36 +654,92 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
     this.loadAgencies();
   }
 
-  switchRegistry(tab: 'BRANDS' | 'AGENCIES') {
-    this.activeRegistry.set(tab);
+  onNavSelect(target: 'home' | 'brands' | 'agencies'): void {
+    this.viewMode.set(target);
+    this.searchQuery = '';
+    this.searchSignal.set('');
+    if (target === 'agencies') this.activeRegistry.set('AGENCIES');
+    if (target === 'brands') this.activeRegistry.set('BRANDS');
+  }
+
+  focusSearch(): void {
+    setTimeout(() => {
+      (this.heroSearchInput || this.listSearchInput)?.nativeElement?.focus();
+    }, 20);
+  }
+
+  openCreateModal(registry: 'BRANDS' | 'AGENCIES'): void {
+    this.previouslyFocused = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    this.activeRegistry.set(registry);
+    this.resetForm();
     this.banner.set(null);
-    this.provisionedBrand.set(null);
-    this.provisionedAgency.set(null);
-    this.brandTouched.set(false);
-    this.managerNameTouched.set(false);
-    this.emailTouched.set(false);
-    this.phoneTouched.set(false);
+    this.createModalOpen.set(true);
+    setTimeout(() => this.createDialog?.nativeElement.querySelector<HTMLElement>('input, button')?.focus(), 0);
   }
 
-  loadBrands() {
-    this.api.listBrands().subscribe({ next: (data) => this.brands.set(data), error: () => {} });
+  loadBrands(): void {
+    this.brandsLoading.set(true);
+    this.brandsLoadError.set('');
+    this.api.listBrands().subscribe({
+      next: data => { this.brands.set(data); this.brandsLoading.set(false); },
+      error: () => { this.brandsLoading.set(false); this.brandsLoadError.set('Could not load brands.'); }
+    });
   }
 
-  loadAgencies() {
-    this.api.listStandaloneAgencies().subscribe({ next: (data) => this.agencies.set(data), error: () => {} });
+  loadAgencies(): void {
+    this.agenciesLoading.set(true);
+    this.agenciesLoadError.set('');
+    this.api.listStandaloneAgencies().subscribe({
+      next: data => { this.agencies.set(data); this.agenciesLoading.set(false); },
+      error: () => { this.agenciesLoading.set(false); this.agenciesLoadError.set('Could not load agencies.'); }
+    });
   }
 
-  onSimpleChange(target: { set: (val: string) => void }, val: string) {
+  handleCreateBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeCreateModal();
+  }
+
+  closeCreateModal(): void {
+    if (this.submitting()) return;
+    this.createModalOpen.set(false);
+    if (this.previouslyFocused?.isConnected) this.previouslyFocused.focus();
+    this.previouslyFocused = null;
+  }
+
+  private trapCreateDialogFocus(event: KeyboardEvent): void {
+    const dialog = this.createDialog?.nativeElement;
+    if (!dialog) return;
+    const items = Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter(item => item.offsetParent !== null);
+    if (items.length === 0) { event.preventDefault(); dialog.focus(); return; }
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault(); first.focus();
+    }
+  }
+
+  onSimpleChange(target: { set: (val: string) => void }, val: string): void {
     target.set(val);
     if (this.banner()?.type === 'error') this.banner.set(null);
   }
 
-  onManagerNameInput(val: string) {
+  onManagerNameInput(val: string): void {
     this.managerName.set(val);
     if (this.banner()?.type === 'error') this.banner.set(null);
   }
 
-  onCountryChange(iso: string) {
+  onManagerEmailChange(email: string): void {
+    this.managerEmail.set(email);
+    if (this.banner()?.type === 'error') this.banner.set(null);
+  }
+
+  onCountryChange(iso: string): void {
     this.countryIso.set(iso);
     const max = this.selectedCountry().maxDigits;
     const trimmed = this.phoneLocal().replace(/\D/g, '').slice(0, max);
@@ -615,31 +747,19 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
     if (trimmed) this.phoneTouched.set(true);
   }
 
-  onPhoneKeydown(event: KeyboardEvent) {
+  onPhoneKeydown(event: KeyboardEvent): void {
     enforcePhoneKeydown(event, this.phoneLocal(), this.selectedCountry().maxDigits);
   }
 
-  onPhoneInput(event: Event) {
+  onPhoneInput(event: Event): void {
     const input = event.target as HTMLInputElement;
     const max = this.selectedCountry().maxDigits;
     const digitsOnly = input.value.replace(/\D/g, '').slice(0, max);
     if (input.value !== digitsOnly) input.value = digitsOnly;
     this.phoneLocal.set(digitsOnly);
-    if (this.banner()?.type === 'error') this.banner.set(null);
   }
 
-  onManagerEmailChange(email: string) {
-    this.managerEmail.set(email);
-    if (this.banner()?.type === 'error') this.banner.set(null);
-  }
-
-  private triggerShake() {
-    this.shakeForm.set(false);
-    setTimeout(() => this.shakeForm.set(true), 10);
-    setTimeout(() => this.shakeForm.set(false), 400);
-  }
-
-  submitCurrent(status: 'ACTIVE' | 'DRAFT') {
+  submitCurrent(status: 'ACTIVE' | 'DRAFT'): void {
     this.banner.set(null);
     this.brandTouched.set(true);
     this.managerNameTouched.set(true);
@@ -648,13 +768,6 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
 
     const phoneInvalid = (status === 'ACTIVE' && !!this.phoneError()) || (this.phoneLocal().trim().length > 0 && !!this.phoneError());
     if (this.orgError() || this.managerNameError() || this.emailError() || phoneInvalid) {
-      this.triggerShake();
-      this.banner.set({
-        type: 'error',
-        text: this.orgDuplicate()
-          ? `A ${this.activeRegistry() === 'BRANDS' ? 'brand' : 'agency'} with this name already exists.`
-          : 'Please fix the highlighted fields before continuing.'
-      });
       return;
     }
 
@@ -670,15 +783,15 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
         contactNumber: formattedPhone,
         status
       }).subscribe({
-        next: (created) => {
+        next: created => {
           this.submitting.set(false);
-          this.provisionedBrand.set(created);
+          this.closeCreateModal();
           this.resetForm();
           this.loadBrands();
+          this.banner.set({ type: 'success', text: `Brand "${created.name}" created.` });
         },
-        error: (err) => {
+        error: err => {
           this.submitting.set(false);
-          this.triggerShake();
           this.banner.set({ type: 'error', text: err?.error?.error || 'Could not create brand workspace.' });
         }
       });
@@ -692,22 +805,22 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
         region: this.agencyRegion().trim() || 'India',
         status
       }).subscribe({
-        next: (created) => {
+        next: created => {
           this.submitting.set(false);
-          this.provisionedAgency.set(created);
+          this.closeCreateModal();
           this.resetForm();
           this.loadAgencies();
+          this.banner.set({ type: 'success', text: `Agency "${created.name}" created.` });
         },
-        error: (err) => {
+        error: err => {
           this.submitting.set(false);
-          this.triggerShake();
           this.banner.set({ type: 'error', text: err?.error?.error || 'Could not create agency workspace.' });
         }
       });
     }
   }
 
-  private resetForm() {
+  private resetForm(): void {
     this.brandName.set('');
     this.managerName.set('');
     this.managerEmail.set('');
@@ -718,11 +831,18 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
     this.phoneTouched.set(false);
   }
 
-  openBrand(id: string) {
+  openHit(hit: AdminSearchHit): void {
+    this.searchQuery = '';
+    this.searchSignal.set('');
+    if (hit.kind === 'brand') this.openBrand(hit.id);
+    else this.openAgency(hit.id);
+  }
+
+  openBrand(id: string): void {
     this.router.navigate(['/admin/brands', id]);
   }
 
-  openAgency(id: string) {
+  openAgency(id: string): void {
     this.router.navigate(['/admin/agencies', id]);
   }
 
@@ -734,7 +854,7 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
     return this.exitCtrl.requestExit(() => this.showSignOutConfirm.set(true));
   }
 
-  confirmSignOutModal() {
+  confirmSignOutModal(): void {
     if (this.exitCtrl.confirm(() => this.auth.logout())) {
       this.showSignOutConfirm.set(false);
       return;
@@ -742,11 +862,11 @@ export class AdminOnboardingComponent implements OnInit, OnDestroy, DashboardExi
     this.logout();
   }
 
-  cancelSignOutModal() {
+  cancelSignOutModal(): void {
     this.exitCtrl.cancel(() => this.showSignOutConfirm.set(false));
   }
 
-  logout() {
+  logout(): void {
     this.auth.logout();
     this.router.navigateByUrl('/auth', { replaceUrl: true });
   }

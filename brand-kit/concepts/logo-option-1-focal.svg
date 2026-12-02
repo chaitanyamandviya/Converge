@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240">
+  <rect width="720" height="240" rx="18" fill="#fff"/>
+  <rect x="36" y="36" width="168" height="168" rx="38" fill="#171717"/>
+  <path fill="#fff" d="M151 62a69 69 0 1 0 0 116 11 11 0 1 0-14-17 48 48 0 1 1 0-82 11 11 0 1 0 14-17Z"/>
+  <path fill="#e44d2e" d="M143 91a39 39 0 1 0 0 58 9 9 0 1 0-15-10 21 21 0 1 1 0-38 9 9 0 1 0 15-10Z"/>
+  <circle cx="119" cy="120" r="10" fill="#fff"/>
+  <text x="240" y="145" font-family="Arial,sans-serif" font-size="58" font-weight="700" letter-spacing="-2" fill="#171717">converge</text>
+  <text x="242" y="178" font-family="Arial,sans-serif" font-size="14" letter-spacing="2" fill="#777">01 · FOCAL C</text>
+</svg>

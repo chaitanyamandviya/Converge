@@ -1,445 +1,342 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { ApiService, Creator, PublicReportBundle, ReelDeliverable } from '../services/api.service';
+import { LucideExternalLink, LucidePrinter } from '@lucide/angular';
+import { ApiService, PublicReportBundle } from '../services/api.service';
 import { SeoService } from '../services/seo.service';
-import { AppHeaderComponent } from '../components/app-header.component';
-import { AppFooterComponent } from '../components/app-footer.component';
-import { ThemeToggleComponent } from '../components/theme-toggle.component';
-import {
-  computeExecutiveAnalytics,
-  formatCompactCount,
-  formatMoney,
-  resolveEffectiveCampaign
-} from '../utils/campaign-analytics';
-import { computeAxisBarScale, formatShortAxisDate } from '../utils/chart-axis';
-import { formatPublishedDateLabel, formatReelDisplayTitle, formatReelKindLabel } from '../utils/reel-format';
-import { computeReelSnapshotMetrics } from '../utils/reel-metrics';
+import { ThemeService } from '../services/theme.service';
+import { ConvergeMarkComponent } from '../components/converge-mark.component';
+import { V2ApiService } from '../services/v2-api.service';
 import { safeExternalUrl } from '../utils/url-safety';
+
+interface NormalizedReport {
+  workspaceName: string;
+  title: string;
+  createdAt?: string;
+  totals: {
+    deliverablesCount: number;
+    totalViews: number | null;
+    totalLikes: number | null;
+    totalComments: number | null;
+    totalSaves?: number | null;
+    blendedEngagementRatePct?: number | null;
+  };
+  deliverables: {
+    id: string;
+    title: string;
+    creatorName: string;
+    platform: string;
+    canonicalUrl: string;
+    viewsCount?: number | null;
+    likesCount?: number | null;
+    commentsCount?: number | null;
+    savesCount?: number | null;
+    engagementRatePct?: number | null;
+    publishedAt?: string;
+  }[];
+}
 
 @Component({
   selector: 'app-public-report',
   standalone: true,
-  imports: [CommonModule, AppHeaderComponent, AppFooterComponent, ThemeToggleComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CommonModule, ConvergeMarkComponent, LucideExternalLink, LucidePrinter],
+  styles: [`
+    :host {
+      display: block;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .kumo-rpt {
+      --km-bg: var(--cv-canvas);
+      --km-tile: var(--cv-card-alt);
+      --km-border: var(--cv-border-soft);
+      --km-border-med: var(--cv-border-strong);
+      --km-text: var(--cv-ink);
+      --km-muted: var(--cv-ink-muted);
+      --km-primary: var(--cv-accent);
+      --km-primary-hover: var(--cv-accent-hover);
+      --km-primary-ink: var(--cv-on-accent);
+      background: var(--km-bg);
+      color: var(--km-text);
+    }
+    .km-tile { background: var(--km-tile); }
+    .km-border { border-color: var(--km-border); }
+    .km-border-med { border-color: var(--km-border-med); }
+    .km-muted { color: var(--km-muted); }
+    .km-mark { background: var(--km-primary); color: var(--km-primary-ink); }
+    .km-primary-btn { background: var(--km-primary); color: var(--km-primary-ink); transition: background-color 140ms ease; }
+    .km-primary-btn:hover { background: var(--km-primary-hover); }
+    @media print {
+      .cv-print-hide { display: none !important; }
+    }
+  `],
   template: `
-    <div class="bg-cv-canvas text-cv-ink font-body antialiased min-h-screen flex flex-col overflow-x-clip">
-      <div class="cv-print-hide">
-        <app-header [elevated]="true" brandLink="/">
-          <div header-left class="flex items-center gap-2 min-w-0">
-            @if (bundle(); as b) {
-              <span class="text-cv-ink-muted text-sm hidden sm:inline">/</span>
-              <span class="px-2.5 py-0.5 rounded-[3px] bg-cv-card border border-cv-border text-xs font-semibold text-cv-ink truncate max-w-[200px]">
-                {{ b.brand.name }}
-              </span>
-            }
-          </div>
-          <div header-right class="flex items-center gap-2.5 shrink-0">
-            <app-theme-toggle />
-            @if (bundle()) {
-              <button type="button" (click)="printReport()"
-                      class="h-8.5 px-3.5 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] border-2 border-[#111111] shadow-[2px_2px_0px_var(--cv-shadow-ink)] font-headline uppercase tracking-[0.03em] text-sm font-bold cursor-pointer transition-all whitespace-nowrap">
-                Print / Save PDF ↗
-              </button>
-            }
-          </div>
-        </app-header>
-      </div>
+    <div class="kumo-rpt min-h-screen flex flex-col" [class.kumo-dark]="isDark()">
+      <header class="h-12 px-5 border-b km-border flex items-center justify-between gap-4 cv-print-hide">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="flex items-center justify-center shrink-0"><app-converge-mark [size]="20" /></span>
+          <span class="text-[13px] font-medium truncate">{{ report()?.workspaceName || 'Converge Report' }}</span>
+        </div>
 
-      <main class="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 cv-print-sheet">
+        @if (report()) {
+          <button type="button" (click)="printReport()"
+                  class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer inline-flex items-center gap-1.5">
+            <svg lucidePrinter [size]="14" [strokeWidth]="1.75"></svg>
+            <span>Print / Save PDF</span>
+          </button>
+        }
+      </header>
+
+      <main class="flex-1 w-full max-w-[920px] mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
         @if (loading()) {
-          <div class="py-24 flex flex-col items-center justify-center gap-3 text-sm text-cv-ink-muted">
-            <svg class="w-6 h-6 animate-spin text-[#f54e26]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
-            <span>Loading live campaign report...</span>
+          <div class="space-y-6">
+            <div class="space-y-2">
+              <div class="km-skeleton h-3.5 w-36"></div>
+              <div class="km-skeleton h-7 w-72"></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="km-skeleton h-20 rounded-[8px]"></div>
+              <div class="km-skeleton h-20 rounded-[8px]"></div>
+              <div class="km-skeleton h-20 rounded-[8px]"></div>
+              <div class="km-skeleton h-20 rounded-[8px]"></div>
+            </div>
+            <div class="space-y-2">
+              <div class="km-skeleton h-14"></div>
+              <div class="km-skeleton h-14"></div>
+              <div class="km-skeleton h-14"></div>
+            </div>
           </div>
         } @else if (errorMsg()) {
-          <div class="max-w-lg mx-auto my-12 bg-cv-card rounded-[6px] p-8 border border-cv-border-strong shadow-[6px_6px_0px_#f54e26] text-center space-y-3">
-            <span class="px-2.5 py-0.5 rounded-[3px] bg-cv-danger-bg border border-[#ff5c5c]/40 text-cv-danger-ink text-xs font-semibold">Report Unavailable</span>
-            <h1 class="font-headline uppercase text-3xl font-bold text-cv-ink tracking-[0.02em]">LINK EXPIRED OR REVOKED</h1>
-            <p class="text-sm text-cv-ink-muted leading-relaxed">{{ errorMsg() }}</p>
+          <div class="max-w-[460px] mx-auto my-16 p-7 rounded-[8px] border km-border text-center space-y-2.5">
+            <h1 class="text-[18px] font-semibold">Report unavailable</h1>
+            <p class="text-[13px] km-muted leading-relaxed">{{ errorMsg() }}</p>
           </div>
-        } @else if (bundle(); as b) {
-          @let sum = summary();
-
-          <!-- Report Hero Banner -->
-          <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-cv-border-soft">
-            <div class="min-w-0 space-y-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-headline uppercase text-sm font-bold tracking-[0.04em] text-[#f54e26]">
-                  {{ b.brand.name }}
-                </span>
-                <span class="px-2 py-0.5 rounded-[3px] bg-cv-well border border-cv-border text-[10px] font-semibold uppercase tracking-wide text-cv-ink-muted">
-                  {{ b.report.campaignFilter === 'ALL' ? 'All Campaigns' : b.report.campaignFilter }}
-                </span>
-                <span class="px-2 py-0.5 rounded-[3px] bg-[#007656] text-[#fff6e8] text-[10px] font-bold uppercase tracking-wide">
-                  Live Verified Report
-                </span>
-              </div>
-              <h1 class="font-headline uppercase text-3xl sm:text-4xl font-bold tracking-[0.015em] text-cv-ink leading-none">
-                {{ b.report.title }}
-              </h1>
-            </div>
-            <div class="text-xs text-cv-ink-muted tabular-nums shrink-0">
-              <p>{{ b.creators.length }} Creator(s) • {{ b.deliverables.length }} Tracked Deliverable(s)</p>
-              <p class="text-[11px] text-cv-ink-subtle">Shared {{ b.report.createdAt | date:'MMM d, y' }}</p>
-            </div>
+        } @else if (report(); as r) {
+          <div class="space-y-1">
+            <p class="text-[12.5px] km-muted">
+              {{ r.workspaceName }} @if (r.createdAt) { · Shared {{ r.createdAt | date:'MMM d, y' }} }
+            </p>
+            <h1 class="text-[24px] font-semibold tracking-[-0.025em]">{{ r.title }}</h1>
           </div>
 
-          <!-- Goal Progress Bar (if available) -->
-          @if (sum.goalProgress; as gp) {
-            <div class="rounded-[4px] bg-cv-card border border-cv-border p-4 space-y-2 tabular-nums">
-              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="font-headline uppercase text-base font-bold tracking-[0.02em] text-cv-ink">CAMPAIGN VIEWS GOAL</span>
-                <span class="font-semibold" [ngClass]="gp.achieved ? 'text-cv-green' : 'text-[#f54e26]'">
-                  {{ gp.delivered.toLocaleString('en-IN') }} / {{ gp.target.toLocaleString('en-IN') }} Views ({{ gp.rawPct }}%)
-                  @if (gp.achieved) { • Goal Reached }
-                </span>
-              </div>
-              <div class="h-2.5 w-full rounded-[2px] bg-cv-well border border-cv-border-soft overflow-hidden">
-                <div class="h-full transition-all duration-300" [style.width.%]="gp.pct" [style.background]="gp.achieved ? '#007656' : '#f54e26'"></div>
-              </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+            <div class="p-4 rounded-[8px] km-tile">
+              <div class="text-[12px] km-muted">Views</div>
+              <div class="text-[22px] font-semibold mt-1 tracking-tight">{{ fmtNum(r.totals.totalViews) }}</div>
             </div>
-          }
-
-          <!-- Executive KPI Summary Cards -->
-          <div class="rounded-[4px] bg-cv-card border border-cv-border grid grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-cv-divide tabular-nums"
-               [ngClass]="b.report.includeSpend ? 'lg:grid-cols-4' : 'lg:grid-cols-3'">
-            <div class="px-5 py-4">
-              <p class="text-xs text-cv-ink-muted font-medium">Delivered Views</p>
-              <p class="font-headline text-3xl font-bold text-[#f54e26] mt-1 leading-none">{{ compact(sum.totalViews) }}</p>
-              <p class="text-[11px] text-cv-ink-subtle mt-1.5">{{ compact(sum.totalInteractions) }} likes &amp; comments</p>
+            <div class="p-4 rounded-[8px] km-tile">
+              <div class="text-[12px] km-muted">Likes</div>
+              <div class="text-[22px] font-semibold mt-1 tracking-tight">{{ fmtNum(r.totals.totalLikes) }}</div>
             </div>
+            <div class="p-4 rounded-[8px] km-tile">
+              <div class="text-[12px] km-muted">Comments</div>
+              <div class="text-[22px] font-semibold mt-1 tracking-tight">{{ fmtNum(r.totals.totalComments) }}</div>
+            </div>
+            <div class="p-4 rounded-[8px] km-tile">
+              <div class="text-[12px] km-muted">Engagement</div>
+              <div class="text-[22px] font-semibold mt-1 tracking-tight">{{ fmtPct(r.totals.blendedEngagementRatePct) }}</div>
+            </div>
+          </div>
 
-            @if (b.report.includeSpend) {
-              <div class="px-5 py-4">
-                <p class="text-xs text-cv-ink-muted font-medium">Total Spend &amp; Blended CPV</p>
-                <p class="font-headline text-3xl font-bold text-cv-ink mt-1 leading-none">
-                  {{ sum.totalSpend > 0 ? money(sum.totalSpend, 0) : '—' }}
-                </p>
-                <p class="text-[11px] text-cv-ink-subtle mt-1.5">
-                  {{ sum.blendedCpv !== null ? ('CPV: ' + money(sum.blendedCpv, 2) + ' • CPE: ' + money(sum.blendedCpe, 1)) : 'Creator rates not set' }}
-                </p>
-              </div>
-            }
-
-            <div class="px-5 py-4">
-              <p class="text-xs text-cv-ink-muted font-medium">Engagement &amp; Hook Rate</p>
-              <p class="font-headline text-3xl font-bold text-cv-green mt-1 leading-none">
-                {{ sum.blendedEngagementRate > 0 ? sum.blendedEngagementRate + '%' : '—' }}
-                @if (sum.avgHookRatePct != null) {
-                  <span class="text-lg font-semibold text-cv-gold ml-1">• {{ sum.avgHookRatePct }}% Hook</span>
-                }
-              </p>
-              <p class="text-[11px] text-cv-ink-subtle mt-1.5">{{ sum.healthScore.label }} • {{ sum.healthScore.benchmarkNote }}</p>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between text-[13px]">
+              <h2 class="font-medium">Deliverables</h2>
+              <span class="km-muted tabular-nums">{{ r.deliverables.length }} tracked</span>
             </div>
 
-            <div class="px-5 py-4">
-              <p class="text-xs text-cv-ink-muted font-medium">Top Performing Reel</p>
-              @if (sum.topReel; as tr) {
-                <p class="font-headline text-3xl font-bold text-cv-gold mt-1 leading-none">{{ compact(tr.reel.viewsCount) }}</p>
-                <p class="text-[11px] text-cv-ink-muted truncate mt-1.5">{{ tr.creator?.handle || tr.reel.creatorHandle }}</p>
+            <div class="divide-y border-t border-b km-border tabular-nums">
+              @if (r.deliverables.length === 0) {
+                <div class="py-10 text-center text-[13px] km-muted">No deliverables in this report yet.</div>
               } @else {
-                <p class="font-headline text-3xl font-bold text-cv-ink-muted mt-1 leading-none">—</p>
-                <p class="text-[11px] text-cv-ink-subtle mt-1.5">No deliverables yet</p>
+                @for (d of r.deliverables; track d.id) {
+                  <div class="py-3.5 px-1 flex items-center justify-between gap-4 km-border">
+                    <div class="min-w-0">
+                      <div class="text-[13.5px] font-medium truncate">{{ d.title }}</div>
+                      <div class="text-[12px] km-muted mt-0.5">
+                        {{ d.creatorName }} · {{ d.platform }}
+                        @if (d.publishedAt) { · {{ d.publishedAt | date:'MMM d, y' }} }
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-6 shrink-0 text-[13px]">
+                      <div class="text-right">
+                        <div class="font-medium">{{ fmtMetric(d.viewsCount) }}</div>
+                        <div class="text-[11.5px] km-muted">views</div>
+                      </div>
+                      <div class="text-right hidden sm:block">
+                        <div class="font-medium">{{ fmtMetric(d.likesCount) }}</div>
+                        <div class="text-[11.5px] km-muted">likes</div>
+                      </div>
+                      <div class="text-right hidden sm:block">
+                        <div class="font-medium">{{ fmtPct(d.engagementRatePct) }}</div>
+                        <div class="text-[11.5px] km-muted">engagement</div>
+                      </div>
+                      @if (safeUrl(d.canonicalUrl); as href) {
+                        <a [href]="href" target="_blank" rel="noopener noreferrer"
+                           class="opacity-55 hover:opacity-100 cv-print-hide" title="Open post">
+                          <svg lucideExternalLink [size]="14" [strokeWidth]="1.7"></svg>
+                        </a>
+                      }
+                    </div>
+                  </div>
+                }
               }
             </div>
           </div>
-
-          <!-- Interactive Deliverable Spotlight -->
-          @if (chartData(); as barChart) {
-            @if (activeBarDisplay(); as activeDisp) {
-              <div class="rounded-[6px] bg-cv-card border-2 border-cv-border-strong shadow-[6px_6px_0px_#f54e26] p-4 sm:p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-cv-border-soft">
-                  <div class="min-w-0">
-                    <span class="text-[11px] uppercase tracking-wider text-cv-ink-muted block">{{ activeDisp.reel.creatorHandle }}</span>
-                    <h2 class="font-headline uppercase text-2xl font-bold text-cv-ink tracking-[0.015em] truncate">{{ displayTitle(activeDisp.reel) }}</h2>
-                  </div>
-                  @if (safeExternalUrl(activeDisp.reel.reelUrl, true); as safeLink) {
-                    <a [href]="safeLink" target="_blank" rel="noopener noreferrer"
-                       class="h-8 px-3 rounded-[4px] bg-cv-control hover:bg-[#f54e26] hover:text-[#111111] border border-cv-border text-xs font-semibold text-cv-ink inline-flex items-center transition-colors cv-print-hide">
-                      Watch on Instagram ↗
-                    </a>
-                  }
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-cv-divide rounded-[4px] bg-cv-well border border-cv-border tabular-nums">
-                  <div class="px-3.5 py-3">
-                    <span class="text-[11px] text-cv-ink-muted block">Views</span>
-                    <span class="font-headline text-2xl font-bold text-cv-ink">{{ activeDisp.metrics.viewsCount.toLocaleString('en-IN') }}</span>
-                  </div>
-                  <div class="px-3.5 py-3">
-                    <span class="text-[11px] text-cv-ink-muted block">Likes</span>
-                    <span class="font-headline text-2xl font-bold text-cv-gold">{{ activeDisp.metrics.likesCount.toLocaleString('en-IN') }}</span>
-                  </div>
-                  <div class="px-3.5 py-3">
-                    <span class="text-[11px] text-cv-ink-muted block">Comments</span>
-                    <span class="font-headline text-2xl font-bold text-cv-green">{{ activeDisp.metrics.commentsCount.toLocaleString('en-IN') }}</span>
-                  </div>
-                  <div class="px-3.5 py-3">
-                    <span class="text-[11px] text-cv-ink-muted block">Eng. Rate</span>
-                    <span class="font-headline text-2xl font-bold text-cv-blush">{{ activeDisp.metrics.engagementRate > 0 ? activeDisp.metrics.engagementRate + '%' : '—' }}</span>
-                  </div>
-                </div>
-
-                @if (barChart.items.length > 0) {
-                  <div class="px-3.5 py-3 rounded-[4px] bg-cv-well border border-cv-border-soft space-y-2.5">
-                    <div class="flex items-center justify-between gap-2 text-[11px] text-cv-ink-muted">
-                      <span>Hover or click bars to compare deliverables</span>
-                      @if (barChart.activeBar; as ab) {
-                        <span class="text-cv-ink font-medium tabular-nums truncate">{{ ab.label }} · {{ ab.value.toLocaleString('en-IN') }} {{ barChart.unit }}</span>
-                      }
-                    </div>
-                    <div class="flex items-stretch gap-2 pt-0.5">
-                      <div class="w-12 shrink-0 h-[68px] flex flex-col justify-between text-right pr-2 border-r border-cv-border text-[10px] leading-none text-cv-ink-subtle tabular-nums select-none">
-                        <span>{{ barChart.yMaxLabel }}</span>
-                        <span>{{ barChart.yMidLabel }}</span>
-                        <span>{{ barChart.yMinLabel }}</span>
-                      </div>
-                      <div class="flex-1 min-w-0 flex flex-col" (mouseleave)="hoveredIdx.set(null)">
-                        <div class="relative h-[68px] flex items-end gap-2 px-1 border-b border-cv-border">
-                          <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-cv-border-faint"></div>
-                          <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-cv-border-faint"></div>
-                          @for (bar of barChart.items; track $index) {
-                            <button type="button"
-                                    (mouseenter)="hoveredIdx.set($index)"
-                                    (click)="pinnedIdx.set($index)"
-                                    class="relative z-10 flex-1 h-full flex items-end justify-center cursor-pointer focus:outline-none">
-                              <span class="w-full max-w-[64px] block rounded-t-[2px] transition-all duration-150"
-                                    [style.height.px]="bar.px"
-                                    [style.backgroundColor]="barChart.activeIdx === $index ? '#f54e26' : '#f54e2666'">
-                              </span>
-                            </button>
-                          }
-                        </div>
-                        <div class="flex items-start gap-2 px-1 pt-1.5">
-                          @for (bar of barChart.items; track $index) {
-                            <button type="button"
-                                    (mouseenter)="hoveredIdx.set($index)"
-                                    (click)="pinnedIdx.set($index)"
-                                    class="flex-1 min-w-0 text-center text-[10px] leading-tight truncate cursor-pointer"
-                                    [ngClass]="barChart.activeIdx === $index ? 'text-cv-ink font-semibold' : 'text-cv-ink-subtle'">
-                              {{ bar.xLabel }}
-                            </button>
-                          }
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-          }
-
-          <!-- Campaign Breakdown -->
-          @if (sum.campaignBreakdowns.length > 1 || (sum.campaignBreakdowns.length === 1 && sum.campaignBreakdowns[0].campaign !== 'Untagged / General')) {
-            <div class="bg-cv-card rounded-[4px] border border-cv-border p-5 space-y-3">
-              <h2 class="font-headline uppercase text-lg font-bold text-cv-ink tracking-[0.02em]">CAMPAIGN BREAKDOWN</h2>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 tabular-nums">
-                @for (cb of sum.campaignBreakdowns; track cb.campaign) {
-                  <div class="p-3.5 rounded-[4px] bg-cv-well border border-cv-border-soft space-y-1.5 text-xs">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-semibold text-cv-ink truncate">{{ cb.campaign }}</span>
-                      <span class="text-[11px] text-cv-ink-muted shrink-0">{{ cb.reelsCount }} reel(s)</span>
-                    </div>
-                    <div class="flex items-baseline justify-between gap-2 pt-1">
-                      <span class="font-headline text-2xl font-bold text-[#f54e26]">{{ compact(cb.views) }} views</span>
-                      <span class="text-cv-green font-semibold">{{ cb.engRate > 0 ? cb.engRate + '% ER' : '—' }}</span>
-                    </div>
-                    @if (b.report.includeSpend && cb.spend > 0) {
-                      <p class="text-[11px] text-cv-ink-muted">
-                        Spend: {{ money(cb.spend, 0) }} • CPV: {{ cb.cpv !== null ? money(cb.cpv, 2) : '—' }}
-                      </p>
-                    }
-                  </div>
-                }
-              </div>
-            </div>
-          }
-
-          <!-- Deliverables Table -->
-          <div class="bg-cv-card rounded-[4px] border border-cv-border overflow-hidden">
-            <div class="px-5 py-3.5 border-b border-cv-border flex items-center justify-between">
-              <h2 class="font-headline uppercase text-lg font-bold text-cv-ink tracking-[0.02em]">TRACKED DELIVERABLES ({{ b.deliverables.length }})</h2>
-            </div>
-            @if (sortedReels().length === 0) {
-              <p class="p-8 text-center text-xs text-cv-ink-muted">No deliverables match this report filter.</p>
-            } @else {
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs tabular-nums">
-                  <thead class="bg-cv-card-alt text-cv-ink-muted text-[11px] font-medium border-b border-cv-divide">
-                    <tr>
-                      <th class="px-4 py-2.5">Creator</th>
-                      <th class="px-4 py-2.5">Deliverable</th>
-                      <th class="px-4 py-2.5">Campaign</th>
-                      <th class="px-4 py-2.5 text-right">Views</th>
-                      <th class="px-4 py-2.5 text-right">Likes</th>
-                      <th class="px-4 py-2.5 text-right">Comments</th>
-                      <th class="px-4 py-2.5 text-right">Eng. Rate</th>
-                      @if (sum.avgHookRatePct != null) {
-                        <th class="px-4 py-2.5 text-right">Hook (3s)</th>
-                      }
-                      <th class="px-4 py-2.5 text-right cv-print-hide">Link</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-cv-divide-soft">
-                    @for (r of sortedReels(); track r.id) {
-                      <tr class="hover:bg-cv-hover-row transition-colors">
-                        <td class="px-4 py-3 font-semibold text-cv-ink">{{ r.creatorHandle }}</td>
-                        <td class="px-4 py-3 text-cv-ink-soft">{{ deliverableLabel(r) }}</td>
-                        <td class="px-4 py-3 text-cv-ink-muted">{{ resolveCamp(r) || '—' }}</td>
-                        <td class="px-4 py-3 text-right font-bold text-[#f54e26]">{{ (r.viewsCount || 0).toLocaleString('en-IN') }}</td>
-                        <td class="px-4 py-3 text-right text-cv-gold">{{ (r.likesCount || 0).toLocaleString('en-IN') }}</td>
-                        <td class="px-4 py-3 text-right text-cv-green">{{ (r.commentsCount || 0).toLocaleString('en-IN') }}</td>
-                        <td class="px-4 py-3 text-right text-cv-blush">{{ r.engagementRate > 0 ? r.engagementRate + '%' : '—' }}</td>
-                        @if (sum.avgHookRatePct != null) {
-                          <td class="px-4 py-3 text-right font-semibold text-cv-green">{{ r.hookRatePct != null ? r.hookRatePct + '%' : '—' }}</td>
-                        }
-                        <td class="px-4 py-3 text-right cv-print-hide">
-                          @if (safeExternalUrl(r.reelUrl, true); as safeLink) {
-                            <a [href]="safeLink" target="_blank" rel="noopener noreferrer" class="text-[#f54e26] hover:underline font-semibold">View ↗</a>
-                          }
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            }
-          </div>
         }
       </main>
-
-      <div class="cv-print-hide">
-        <app-footer></app-footer>
-      </div>
     </div>
   `
 })
 export class PublicReportComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
-  private readonly api = inject(ApiService);
+  private readonly v2Api = inject(V2ApiService);
+  private readonly v1Api = inject(ApiService);
+  private readonly themeSvc = inject(ThemeService);
   private readonly seo = inject(SeoService);
 
-  loading = signal(true);
-  errorMsg = signal('');
-  bundle = signal<PublicReportBundle | null>(null);
-  hoveredIdx = signal<number | null>(null);
-  pinnedIdx = signal<number>(0);
-
-  readonly safeExternalUrl = safeExternalUrl;
-  readonly displayTitle = formatReelDisplayTitle;
-
-  sortedReels = computed(() => {
-    const b = this.bundle();
-    if (!b) return [];
-    return [...b.deliverables].sort((a, c) => (c.viewsCount || 0) - (a.viewsCount || 0));
-  });
-
-  summary = computed(() => {
-    const b = this.bundle();
-    return computeExecutiveAnalytics({
-      creators: b?.creators || [],
-      deliverables: b?.deliverables || [],
-      currency: b?.brand.currency,
-      targetViewsGoal: b?.brand.targetViewsGoal,
-      includeSpend: b?.report.includeSpend ?? true
-    });
-  });
-
-  chartData = computed(() => {
-    const list = this.sortedReels().slice(0, 7);
-    if (list.length === 0) return null;
-    const hasViews = list.some(r => (r.viewsCount || 0) > 0);
-    const unit = hasViews ? 'views' : 'interactions';
-    const vals = list.map(r => hasViews ? (r.viewsCount || 0) : ((r.likesCount || 0) + (r.commentsCount || 0)));
-    const scale = computeAxisBarScale(vals, 68);
-    const items = list.map((r, idx) => ({
-      reel: r,
-      label: `${r.creatorHandle} • ${this.displayTitle(r)}`,
-      xLabel: r.creatorHandle || formatShortAxisDate(r.publishedAt || r.syncedAt) || `#${idx + 1}`,
-      value: vals[idx],
-      px: scale.heightsPx[idx]
-    }));
-    const hov = this.hoveredIdx();
-    const pin = this.pinnedIdx();
-    const activeIdx = (hov !== null && hov >= 0 && hov < items.length)
-      ? hov
-      : Math.min(pin, items.length - 1);
-    return {
-      unit,
-      yMinLabel: scale.yMinLabel,
-      yMidLabel: scale.yMidLabel,
-      yMaxLabel: scale.yMaxLabel,
-      items,
-      activeIdx,
-      activeBar: items[activeIdx] || null
-    };
-  });
-
-  activeBarDisplay = computed(() => {
-    const cd = this.chartData();
-    const b = this.bundle();
-    if (!cd?.activeBar || !b) return null;
-    const reel = cd.activeBar.reel;
-    const creator = b.creators.find(c => c.id === reel.creatorId) || null;
-    const metrics = computeReelSnapshotMetrics({ reel, creator, isLatest: true });
-    return { reel, creator, metrics };
-  });
+  readonly loading = signal(true);
+  readonly errorMsg = signal('');
+  readonly report = signal<NormalizedReport | null>(null);
+  readonly isDark = computed(() => this.themeSvc.theme() === 'dark');
 
   ngOnInit(): void {
     const token = this.route.snapshot.paramMap.get('token') || '';
-    this.seo.update({
-      title: 'Shared Campaign Report | Converge',
-      description: 'Private client-shared Instagram Reel campaign performance report on Converge.',
-      path: token ? `/report/${token}` : '/report',
-      robots: 'noindex, nofollow'
-    });
     if (!token) {
       this.loading.set(false);
-      this.errorMsg.set('Missing share report token.');
+      this.errorMsg.set('This report link is invalid.');
       return;
     }
-    this.api.getPublicSharedReport(token).subscribe({
-      next: (data) => {
-        this.bundle.set(data);
+
+    this.v2Api.getPublicReport(token).subscribe({
+      next: data => {
+        const mapped = this.mapV2(data);
+        this.report.set(mapped);
+        this.seo.update({
+          title: `${mapped.title} — Converge`,
+          description: `${mapped.workspaceName} campaign report on Converge.`,
+          path: `/report/${token}`,
+          robots: 'noindex, nofollow'
+        });
         this.loading.set(false);
-        if (data?.report?.title) {
-          this.seo.update({
-            title: `${data.report.title} — ${data.brand?.name || 'Converge'} Report`,
-            description: 'Verified Instagram Reel campaign performance report shared via Converge.',
-            path: `/report/${token}`,
-            robots: 'noindex, nofollow'
-          });
-        }
       },
-      error: (err) => {
-        this.errorMsg.set(err?.error?.error || 'Could not load this campaign report.');
-        this.loading.set(false);
+      error: () => {
+        // Fallback to V1 public reports for legacy shared links
+        this.v1Api.getPublicSharedReport(token).subscribe({
+          next: (bundle: PublicReportBundle) => {
+            const mapped = this.mapV1(bundle);
+            this.report.set(mapped);
+            this.seo.update({
+              title: `${mapped.title} — Converge`,
+              description: `${mapped.workspaceName} campaign report on Converge.`,
+              path: `/report/${token}`,
+              robots: 'noindex, nofollow'
+            });
+            this.loading.set(false);
+          },
+          error: (err: any) => {
+            this.loading.set(false);
+            this.errorMsg.set(err?.error?.error || 'This report link is invalid or has expired.');
+          }
+        });
       }
     });
   }
 
-  compact(n: number): string {
-    return formatCompactCount(n);
-  }
-
-  money(n: number | null | undefined, dec = 0): string {
-    return formatMoney(n, this.bundle()?.brand.currency, dec);
-  }
-
-  resolveCamp(r: ReelDeliverable): string {
-    const creator = this.bundle()?.creators.find(c => c.id === r.creatorId);
-    return resolveEffectiveCampaign(r, creator);
-  }
-
-  deliverableLabel(r: ReelDeliverable): string {
-    const kind = formatReelKindLabel(r);
-    const pub = formatPublishedDateLabel(r.publishedAt);
-    return pub ? `${kind} · ${pub}` : kind;
-  }
-
   printReport(): void {
-    if (typeof window !== 'undefined') {
-      window.print();
-    }
+    if (typeof window !== 'undefined') window.print();
+  }
+
+  safeUrl(raw?: string): string | null {
+    return safeExternalUrl(raw || '');
+  }
+
+  fmtNum(v?: number | null): string {
+    if (v === null || v === undefined) return '—';
+    return Math.round(v).toLocaleString('en-US');
+  }
+
+  fmtMetric(v?: number | null): string {
+    if (v === null || v === undefined) return '—';
+    return Math.round(v).toLocaleString('en-US');
+  }
+
+  fmtPct(v?: number | null): string {
+    if (v === null || v === undefined) return '—';
+    if (v === 0) return '0%';
+    return `${v.toFixed(1)}%`;
+  }
+
+  private mapV2(raw: any): NormalizedReport {
+    const delivs: any[] = Array.isArray(raw?.deliverables) ? raw.deliverables : [];
+    const totals = raw?.totals || {};
+    return {
+      workspaceName: raw?.workspace?.name || 'Converge',
+      title: raw?.report?.title || 'Campaign Report',
+      createdAt: raw?.report?.createdAt,
+      totals: {
+        deliverablesCount: totals.deliverablesCount ?? delivs.length,
+        totalViews: totals.totalViews ?? null,
+        totalLikes: totals.totalLikes ?? null,
+        totalComments: totals.totalComments ?? null,
+        totalSaves: totals.totalSaves ?? null,
+        blendedEngagementRatePct: totals.blendedEngagementRatePct ?? null
+      },
+      deliverables: delivs.map(d => ({
+        id: d.id,
+        title: d.title || 'Tracked deliverable',
+        creatorName: d.creatorName || 'Creator',
+        platform: (d.platform || '').toUpperCase() === 'YOUTUBE' ? 'YouTube' : 'Instagram',
+        canonicalUrl: d.canonicalUrl || '',
+        viewsCount: d.viewsCount ?? null,
+        likesCount: d.likesCount ?? null,
+        commentsCount: d.commentsCount ?? null,
+        savesCount: d.savesCount ?? null,
+        engagementRatePct: d.engagementRatePct ?? null,
+        publishedAt: d.publishedAt
+      }))
+    };
+  }
+
+  private mapV1(bundle: PublicReportBundle): NormalizedReport {
+    const creatorById = new Map((bundle.creators || []).map(c => [c.id, c.name || c.handle || 'Creator']));
+    const delivs = bundle.deliverables || [];
+    let views = 0, likes = 0, comments = 0;
+    let viewsComplete = true, likesComplete = true, commentsComplete = true;
+    const rows = delivs.map(d => {
+      const v = d.viewsCount;
+      const l = d.likesCount;
+      const c = d.commentsCount;
+      if (v == null) viewsComplete = false; else views += v;
+      if (l == null) likesComplete = false; else likes += l;
+      if (c == null) commentsComplete = false; else comments += c;
+      const er = v != null && l != null && c != null && v > 0 ? ((l + c) / v) * 100 : null;
+      return {
+        id: d.id,
+        title: d.title || 'Tracked deliverable',
+        creatorName: creatorById.get(d.creatorId) || 'Creator',
+        platform: 'Instagram',
+        canonicalUrl: d.reelUrl || '',
+        viewsCount: d.viewsCount ?? null,
+        likesCount: d.likesCount ?? null,
+        commentsCount: d.commentsCount ?? null,
+        savesCount: null,
+        engagementRatePct: er,
+        publishedAt: d.publishedAt
+      };
+    });
+    return {
+      workspaceName: bundle.brand?.name || 'Converge',
+      title: bundle.report?.title || 'Campaign Report',
+      createdAt: bundle.report?.createdAt,
+      totals: {
+        deliverablesCount: rows.length,
+        totalViews: viewsComplete ? views : null,
+        totalLikes: likesComplete ? likes : null,
+        totalComments: commentsComplete ? comments : null,
+        blendedEngagementRatePct: viewsComplete && likesComplete && commentsComplete && views > 0 ? ((likes + comments) / views) * 100 : null
+      },
+      deliverables: rows
+    };
   }
 }

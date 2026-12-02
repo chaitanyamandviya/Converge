@@ -24,7 +24,7 @@ export interface CampaignFormPayload {
   template: `
     @if (open()) {
       <div class="fixed inset-0 z-50 bg-cv-backdrop backdrop-blur-xs flex items-center justify-center p-4 animate-pop-in" (click)="close.emit()">
-        <div class="bg-cv-card rounded-[6px] max-w-xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[6px_6px_0px_#f54e26] max-h-[90vh] flex flex-col gap-4"
+        <div class="bg-cv-card rounded-[6px] max-w-xl w-full p-5 sm:p-6 border border-cv-border-strong shadow-[0_16px_48px_var(--cv-shadow-ink)] max-h-[90vh] flex flex-col gap-4"
              (click)="$event.stopPropagation()">
           <div class="flex items-start justify-between gap-3 pb-3 border-b border-cv-border shrink-0">
             <div>
@@ -50,12 +50,12 @@ export interface CampaignFormPayload {
                 <label class="block font-medium text-cv-ink mb-1">Campaign Name</label>
                 <input [ngModel]="name()" (ngModelChange)="name.set($event); localError.set('')" name="campName"
                        placeholder="e.g. Diwali Hero Launch" required
-                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border-strong text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none"/>
+                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border-strong text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
               </div>
               <div>
                 <label class="block font-medium text-cv-ink mb-1">Status</label>
                 <select [ngModel]="status()" (ngModelChange)="status.set($event)" name="campStatus"
-                        class="w-full h-10 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none">
+                        class="w-full h-10 px-2.5 rounded-[4px] bg-cv-well border border-cv-border-strong text-xs text-cv-ink focus:border-cv-accent focus:outline-none">
                   <option value="ACTIVE">Active</option>
                   <option value="PLANNING">Planning</option>
                   <option value="COMPLETED">Completed</option>
@@ -69,7 +69,7 @@ export interface CampaignFormPayload {
                 <label class="block font-medium text-cv-ink mb-1">Client / Brand Label <span class="text-cv-ink-subtle font-normal">(optional for standalone agency campaigns)</span></label>
                 <input [ngModel]="externalClientName()" (ngModelChange)="externalClientName.set($event)" name="externalClientName"
                        placeholder="e.g. Unlinked External Client Name"
-                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#5738af] focus:outline-none"/>
+                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none"/>
               </div>
             }
 
@@ -78,13 +78,13 @@ export interface CampaignFormPayload {
                 <label class="block font-medium text-cv-ink mb-1">Planned Budget ({{ currencySymbol() }})</label>
                 <input [ngModel]="budgetAmount()" (ngModelChange)="budgetAmount.set($event)" name="campBudget"
                        type="number" min="0" step="500" placeholder="e.g. 250000"
-                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink placeholder:text-cv-ink-subtle tabular-nums focus:border-[#f54e26] focus:outline-none"/>
+                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink placeholder:text-cv-ink-subtle tabular-nums focus:border-cv-accent focus:outline-none"/>
               </div>
               <div>
                 <label class="block font-medium text-cv-ink mb-1">Views Milestone Goal</label>
                 <input [ngModel]="targetViewsGoal()" (ngModelChange)="targetViewsGoal.set($event)" name="campGoal"
                        type="number" min="0" step="10000" placeholder="e.g. 1500000"
-                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink placeholder:text-cv-ink-subtle tabular-nums focus:border-[#f54e26] focus:outline-none"/>
+                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-sm text-cv-ink placeholder:text-cv-ink-subtle tabular-nums focus:border-cv-accent focus:outline-none"/>
               </div>
             </div>
 
@@ -93,13 +93,13 @@ export interface CampaignFormPayload {
                 <label class="block font-medium text-cv-ink mb-1">Start Date (optional)</label>
                 <input [ngModel]="startDate()" (ngModelChange)="startDate.set($event); localError.set('')" name="campStart"
                        type="date"
-                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none"/>
+                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-xs text-cv-ink focus:border-cv-accent focus:outline-none"/>
               </div>
               <div>
                 <label class="block font-medium text-cv-ink mb-1">End Date (optional)</label>
                 <input [ngModel]="endDate()" (ngModelChange)="endDate.set($event); localError.set('')" name="campEnd"
                        type="date"
-                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-xs text-cv-ink focus:border-[#f54e26] focus:outline-none"/>
+                       class="w-full h-10 px-3 rounded-[4px] bg-cv-well border border-cv-border text-xs text-cv-ink focus:border-cv-accent focus:outline-none"/>
               </div>
             </div>
 
@@ -107,7 +107,7 @@ export interface CampaignFormPayload {
               <label class="block font-medium text-cv-ink mb-1">Campaign Brief &amp; Deliverable Notes</label>
               <textarea [ngModel]="briefNotes()" (ngModelChange)="briefNotes.set($event)" name="campBrief" rows="3"
                         placeholder="Key product talking points, CTA tags, deliverable format (e.g. 1x 45s Reel + link in bio)..."
-                        class="w-full p-3 rounded-[4px] bg-cv-well border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none leading-relaxed"></textarea>
+                        class="w-full p-3 rounded-[4px] bg-cv-well border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none leading-relaxed"></textarea>
             </div>
 
             <div class="p-3 rounded-[4px] bg-cv-well/70 border border-cv-border space-y-2.5">
@@ -115,12 +115,12 @@ export interface CampaignFormPayload {
                 <label class="block font-medium text-cv-ink mb-1">Required Campaign Hashtags <span class="text-cv-ink-subtle font-normal">(optional compliance check)</span></label>
                 <input type="text" [ngModel]="requiredHashtags()" (ngModelChange)="requiredHashtags.set($event)" name="campReqTags"
                        placeholder="e.g. #SummerDrop, #BrandIndia"
-                       class="w-full h-9 px-3 rounded-[4px] bg-cv-surface border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-[#f54e26] focus:outline-none">
+                       class="w-full h-9 px-3 rounded-[4px] bg-cv-surface border border-cv-border text-xs text-cv-ink placeholder:text-cv-ink-subtle focus:border-cv-accent focus:outline-none">
                 <p class="mt-1 text-[10px] text-cv-ink-subtle">Reels linked to this campaign will be verified automatically against these caption hashtags.</p>
               </div>
               <label class="flex items-start gap-2.5 cursor-pointer select-none pt-0.5">
                 <input type="checkbox" [ngModel]="requireDisclosure()" (ngModelChange)="requireDisclosure.set(!!$event)" name="campReqDisc"
-                       class="mt-0.5 h-4 w-4 accent-[#f54e26] rounded-[3px] cursor-pointer">
+                       class="mt-0.5 h-4 w-4 accent-cv-accent rounded-[3px] cursor-pointer">
                 <span class="text-[11px] text-cv-ink leading-snug">
                   <span class="font-medium">Require #ad / #paidpartnership disclosure (ASCI)</span>
                   <span class="block text-[10px] text-cv-ink-subtle">Flags campaign Reels missing <code class="text-cv-ink">#ad</code>, <code class="text-cv-ink">#paidpartnership</code>, <code class="text-cv-ink">#sponsored</code>, or <code class="text-cv-ink">#collab</code>.</span>
@@ -133,7 +133,7 @@ export interface CampaignFormPayload {
                 Cancel
               </button>
               <button type="submit" [disabled]="busy()"
-                      class="h-10 px-5 rounded-[4px] bg-[#f54e26] hover:bg-[#ff643e] text-[#111111] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-50 transition-colors">
+                      class="h-10 px-5 rounded-[4px] bg-cv-accent hover:bg-cv-accent-hover text-[#fff6e8] font-headline uppercase tracking-[0.03em] text-base font-bold cursor-pointer disabled:opacity-50 transition-colors">
                 {{ busy() ? 'SAVING...' : (campaign() ? 'SAVE CAMPAIGN' : 'CREATE CAMPAIGN ↗') }}
               </button>
             </div>

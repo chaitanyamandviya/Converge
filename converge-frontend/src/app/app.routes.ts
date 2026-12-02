@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, dashboardExitGuard, guestGuard, workspaceGuard } from './services/auth.guard';
+import { adminGuard, dashboardExitGuard, guestGuard, onboardingGuard, workspaceGuard } from './services/auth.guard';
 
 export const routes: Routes = [
   {
@@ -10,6 +10,11 @@ export const routes: Routes = [
     path: 'auth',
     loadComponent: () => import('./pages/auth.component').then(m => m.AuthComponent),
     canActivate: [guestGuard]
+  },
+  {
+    path: 'onboarding',
+    loadComponent: () => import('./pages/onboarding.component').then(m => m.OnboardingComponent),
+    canActivate: [onboardingGuard]
   },
   { path: 'login', redirectTo: 'auth', pathMatch: 'full' },
   { path: 'signup', redirectTo: 'auth', pathMatch: 'full' },
@@ -30,6 +35,10 @@ export const routes: Routes = [
   {
     path: 'report/:token',
     loadComponent: () => import('./pages/public-report.component').then(m => m.PublicReportComponent)
+  },
+  {
+    path: 'share-target',
+    loadComponent: () => import('./pages/share-target.component').then(m => m.ShareTargetComponent)
   },
   {
     path: 'admin',

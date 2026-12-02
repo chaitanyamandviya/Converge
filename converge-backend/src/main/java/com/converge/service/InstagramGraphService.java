@@ -2251,6 +2251,7 @@ public class InstagramGraphService {
             }
         }
         boolean hasDisclosure = hasAdDisclosure(caption);
+        boolean containsProfanity = CaptionLanguageSafety.containsPotentialProfanity(caption);
         boolean disclosureMissing = requireDisclosure && !hasDisclosure;
         boolean compliant = !hasRules || (captionPresent && missingTags.isEmpty() && !disclosureMissing);
 
@@ -2278,6 +2279,7 @@ public class InstagramGraphService {
         out.put("missingTags", missingTags);
         out.put("requireDisclosure", requireDisclosure);
         out.put("disclosureMissing", disclosureMissing);
+        out.put("containsProfanity", containsProfanity);
         out.put("compliant", compliant);
         out.put("status", status);
         return out;
@@ -2299,6 +2301,7 @@ public class InstagramGraphService {
         int missingDisclosureCount = 0;
         int missingTagsCount = 0;
         int noCaptionCount = 0;
+        int languageReviewCount = 0;
         Map<String, Object> perDeliverable = new LinkedHashMap<>();
 
         if (campReels != null) {
@@ -2308,6 +2311,9 @@ public class InstagramGraphService {
                 Map<String, Object> eval = evaluateReelHashtagCompliance(r, camp);
                 if (r.getId() != null) {
                     perDeliverable.put(r.getId().toString(), eval);
+                }
+                if (Boolean.TRUE.equals(eval.get("containsProfanity"))) {
+                    languageReviewCount++;
                 }
                 if (!hasRules) continue;
                 String status = String.valueOf(eval.get("status"));
@@ -2343,6 +2349,7 @@ public class InstagramGraphService {
         summary.put("missingDisclosureCount", missingDisclosureCount);
         summary.put("missingTagsCount", missingTagsCount);
         summary.put("noCaptionCount", noCaptionCount);
+        summary.put("languageReviewCount", languageReviewCount);
         summary.put("complianceRatePct", ratePct);
         return new CampaignComplianceResult(summary, perDeliverable);
     }
