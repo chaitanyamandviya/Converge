@@ -1,9 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnChanges, OnInit, Output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideCircleCheck, LucideExternalLink, LucideRefreshCw, LucideVideo } from '@lucide/angular';
 import { V2ApiService, V2CategorySummary, V2CreatorSummary, V2InstagramReelPreview } from '../services/v2-api.service';
-import { clearSharedReelQueue, readSharedReelItems, removeSharedReels } from '../utils/reel-share-queue';
+import { clearSharedReelQueue, readSharedReelItems, removeSharedReels, REEL_SHARE_QUEUE_KEY } from '../utils/reel-share-queue';
 
 interface ReelReviewRow extends V2InstagramReelPreview {
   selected: boolean;
@@ -87,7 +87,7 @@ interface ReelReviewRow extends V2InstagramReelPreview {
               class="w-full min-h-[190px] resize-y rounded-[8px] border km-input px-3.5 py-3 text-[13px] leading-6 font-mono"
               aria-describedby="reel-format-help"></textarea>
             <span id="reel-format-help" class="block text-[12px] km-muted leading-relaxed">
-              Share Reels directly from Instagram or paste one public link per line. Converge keeps a creator handle when Instagram includes it in the shared content. If the link contains only a shortcode, add the handle after a comma or tab so Meta can find the creator's post. CSV columns: Reel URL, Instagram handle.
+              Share Reels directly from Instagram or paste one public link per line. Instagram may share only a Reel code; you can still save it under a placeholder creator, then add the public @handle later to fetch details and metrics. Add a handle after a comma or tab to resolve it immediately. CSV columns: Reel URL, Instagram handle.
             </span>
           </div>
 
@@ -148,6 +148,8 @@ interface ReelReviewRow extends V2InstagramReelPreview {
                         <h2 class="text-[13px] font-semibold truncate">{{ row.title || (row.valid ? 'Instagram Reel' : 'Could not resolve link') }}</h2>
                         @if (row.alreadyTracked) {
                           <span class="rounded-full px-2 py-0.5 text-[10.5px] font-medium bg-cv-control km-muted">Already tracked</span>
+                        } @else if (row.valid && row.requiresCreatorMatch) {
+                          <span class="rounded-full px-2 py-0.5 text-[10.5px] font-medium bg-cv-accent/10 text-cv-accent">Creator details pending</span>
                         } @else if (row.valid) {
                           <span class="rounded-full px-2 py-0.5 text-[10.5px] font-medium bg-cv-success-bg text-cv-green">Ready</span>
                         } @else {
@@ -165,6 +167,11 @@ interface ReelReviewRow extends V2InstagramReelPreview {
                   </div>
 
                   @if (row.valid) {
+                    @if (row.requiresCreatorMatch) {
+                      <div class="rounded-[8px] border km-border bg-cv-control/55 px-3.5 py-3 text-[12px] km-muted leading-relaxed">
+                        {{ row.error || 'Instagram did not include the Reel owner. You can save this link now; metrics will start after the creator’s public Instagram handle is added.' }}
+                      </div>
+                    }
                     @if (row.caption) { <p class="text-[12px] km-muted leading-relaxed line-clamp-2">{{ row.caption }}</p> }
                     <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] km-muted">
                       @if (row.handle) { <span class="font-medium text-cv-ink">@{{ row.handle }}</span> }
@@ -176,6 +183,32 @@ interface ReelReviewRow extends V2InstagramReelPreview {
                       @if (row.followersCount !== null && row.followersCount !== undefined) { <span>{{ row.followersCount | number }} followers</span> }
                     </div>
 
+                    @if (row.requiresCreatorMatch) {
+                      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end rounded-[8px] bg-cv-control/60 p-3">
+                        <label class="block space-y-1.5">
+                          <span class="text-[11.5px] font-medium">Use a creator already in this workspace (optional)</span>
+                          <select [ngModel]="row.selectedCreatorId || row.creatorId || ''" (ngModelChange)="setResolutionCreator(row.index, $event)"
+                            class="w-full h-9 rounded-[7px] border km-input px-2.5 text-[12px]" [disabled]="loadingPreview() || saving()">
+                            <option value="">Save under a placeholder creator</option>
+                            @for (creator of creators; track creator.id) {
+                              <option [value]="creator.id">{{ creator.displayName }}{{ creator.categoryName ? ' · ' + creator.categoryName : '' }}</option>
+                            }
+                          </select>
+                          <span class="block text-[11px] km-muted">If that creator has an Instagram handle saved, Converge will try to fetch this Reel now.</span>
+                        </label>
+                        @if (!row.creatorId) {
+                          <label class="block space-y-1.5 sm:col-span-2">
+                            <span class="text-[11.5px] font-medium">Placeholder creator name</span>
+                            <input type="text" [ngModel]="row.displayName" (ngModelChange)="setDisplayName(row.index, $event)" maxlength="160"
+                              class="w-full h-9 rounded-[7px] border km-input px-2.5 text-[12px]" [disabled]="saving()" />
+                          </label>
+                        }
+                        @if (row.selectedCreatorId || row.creatorId) {
+                          <button type="button" (click)="retryWithCreator(row)" [disabled]="loadingPreview() || saving()"
+                            class="h-9 px-3 rounded-[7px] text-[12px] font-medium km-primary-btn cursor-pointer disabled:opacity-45">Check creator</button>
+                        }
+                      </div>
+                    } @else {
                     <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(220px,0.8fr)] sm:items-end pt-1">
                       <label class="block space-y-1.5">
                         <span class="text-[11.5px] font-medium">Creator record</span>
@@ -195,6 +228,7 @@ interface ReelReviewRow extends V2InstagramReelPreview {
                         </label>
                       }
                     </div>
+                    }
                   } @else {
                     <p class="text-[12px] text-cv-danger-ink">{{ row.error }}</p>
                     @if (row.requiresCreatorMatch) {
@@ -223,7 +257,7 @@ interface ReelReviewRow extends V2InstagramReelPreview {
           </div>
 
           <footer class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-4 border-t km-border bg-cv-control/30">
-            <p class="text-[11.5px] km-muted max-w-[550px]">New creator records are created only when you import selected Reels. Imported deliverables are added as standalone items.</p>
+            <p class="text-[11.5px] km-muted max-w-[550px]">New creator records are created only when you import. Placeholder creators can be linked to a public Instagram handle later to start metric updates.</p>
             <button type="button" (click)="importSelected()" [disabled]="saving() || !selectedCount() || (hasNewCreators() && !categoryId)"
               class="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-[7px] text-[13px] font-medium km-primary-btn cursor-pointer disabled:opacity-45">
               @if (saving()) { <svg lucideRefreshCw [size]="15" class="animate-spin"></svg> }
@@ -231,14 +265,14 @@ interface ReelReviewRow extends V2InstagramReelPreview {
             </button>
           </footer>
           @if (hasNewCreators() && !categoryId) {
-            <p class="px-5 pb-4 text-[12px] text-cv-danger-ink">Choose a category in step 1 before importing new creators.</p>
+            <p class="px-5 pb-4 text-[12px] text-cv-danger-ink">Choose a category in step 1 before importing new creators or placeholders.</p>
           }
         </section>
       }
     </main>
   `
 })
-export class BulkReelsImportComponent implements OnInit {
+export class BulkReelsImportComponent implements OnInit, OnChanges {
   @Input() workspaceId = '';
   @Input() activeCategories: V2CategorySummary[] = [];
   @Input() creators: V2CreatorSummary[] = [];
@@ -262,18 +296,35 @@ export class BulkReelsImportComponent implements OnInit {
   constructor(private readonly api: V2ApiService) {}
 
   ngOnInit(): void {
+    this.categoryId = this.activeCategories[0]?.id || '';
+    this.mergeCapturedReels();
+  }
+
+  ngOnChanges(): void {
+    if (!this.categoryId && this.activeCategories.length) this.categoryId = this.activeCategories[0].id;
+  }
+
+  @HostListener('window:storage', ['$event'])
+  handleSharedQueueStorage(event: StorageEvent): void {
+    if (event.key === REEL_SHARE_QUEUE_KEY || event.key === null) this.mergeCapturedReels();
+  }
+
+  private mergeCapturedReels(): void {
     const capturedItems = readSharedReelItems();
     const captured = capturedItems.map(item => item.url);
     this.sharedQueue.set(captured);
     if (!captured.length) return;
     const currentLines = this.sourceText.trim() ? this.sourceText.trim().split(/\r?\n/) : [];
-    const capturedKeys = new Set(captured.map(url => this.normalizedUrlKey(url)));
-    const capturedLines = capturedItems.map(item => item.handle ? `${item.url}\t@${item.handle}` : item.url);
-    this.sourceText = [...capturedLines, ...currentLines.filter(line => !capturedKeys.has(this.normalizedUrlKey(line.split(/[\t,|]/)[0])))].join('\n');
+    const currentKeys = new Set(currentLines.map(line => this.normalizedUrlKey(line.split(/[\t,|]/)[0])));
+    const newItems = capturedItems.filter(item => !currentKeys.has(this.normalizedUrlKey(item.url)));
+    if (!newItems.length) return;
+    const capturedLines = newItems.map(item => item.handle ? `${item.url}\t@${item.handle}` : item.url);
+    this.sourceText = [...currentLines, ...capturedLines].join('\n');
     const withCreator = capturedItems.filter(item => item.handle).length;
+    const newCount = newItems.length;
     this.successMessage.set(withCreator
-      ? `${captured.length} shared Reel link${captured.length === 1 ? '' : 's'} are ready; creator details were carried over for ${withCreator}. Check the links to continue.`
-      : `${captured.length} Reel link${captured.length === 1 ? '' : 's'} received. Match each one to an existing creator during review; only new creators need a public @handle.`);
+      ? `${newCount} new Reel link${newCount === 1 ? '' : 's'} received. Creator details came through for ${withCreator}; check the links to continue.`
+      : `${newCount} new Reel link${newCount === 1 ? '' : 's'} received. Shortcode-only links can be saved under placeholders; add creator handles later to start metrics.`);
   }
 
   preview(): void {
@@ -294,7 +345,8 @@ export class BulkReelsImportComponent implements OnInit {
         const rows = result.map(row => ({
           ...row,
           selected: row.valid && !row.alreadyTracked,
-          displayName: row.creatorName || row.profileName || (row.handle ? this.titleCaseHandle(row.handle) : '')
+          selectedCreatorId: row.creatorId || undefined,
+          displayName: row.creatorName || row.profileName || (row.handle ? this.titleCaseHandle(row.handle) : this.placeholderCreatorName(row.url))
         }));
         this.reviewRows.set(rows);
         this.reviewing.set(true);
@@ -350,14 +402,23 @@ export class BulkReelsImportComponent implements OnInit {
   }
 
   setResolutionCreator(index: number, creatorId: string): void {
-    this.reviewRows.update(rows => rows.map(row => row.index === index ? { ...row, selectedCreatorId: creatorId || undefined } : row));
+    const creator = this.creators.find(item => item.id === creatorId);
+    this.reviewRows.update(rows => rows.map(row => row.index === index ? {
+      ...row,
+      selectedCreatorId: creator?.id,
+      creatorId: creator?.id || null,
+      creatorName: creator?.displayName || null,
+      displayName: creator?.displayName || this.placeholderCreatorName(row.url)
+    } : row));
+    this.recount();
   }
 
   retryWithCreator(row: ReelReviewRow): void {
-    if (!row.selectedCreatorId || this.loadingPreview()) return;
+    const creatorId = row.selectedCreatorId || row.creatorId;
+    if (!creatorId || this.loadingPreview()) return;
     this.errorMessage.set('');
     this.loadingPreview.set(true);
-    this.api.previewInstagramReels(this.workspaceId, [{ url: row.url, creatorId: row.selectedCreatorId }]).subscribe({
+    this.api.previewInstagramReels(this.workspaceId, [{ url: row.url, creatorId }]).subscribe({
       next: result => {
         const resolved = result[0];
         this.reviewRows.update(rows => rows.map(current => current.index === row.index
@@ -366,7 +427,7 @@ export class BulkReelsImportComponent implements OnInit {
               ...resolved,
               index: current.index,
               selected: !!resolved?.valid && !resolved?.alreadyTracked,
-              selectedCreatorId: current.selectedCreatorId,
+              selectedCreatorId: current.selectedCreatorId || creatorId,
               displayName: resolved?.creatorName || resolved?.profileName || (resolved?.handle ? this.titleCaseHandle(resolved.handle) : current.displayName)
             }
           : current));
@@ -398,7 +459,7 @@ export class BulkReelsImportComponent implements OnInit {
     this.successMessage.set('');
     const chosen = this.reviewRows().filter(row => row.selected && row.valid && !row.alreadyTracked);
     if (!chosen.length) return;
-    if (chosen.some(row => !row.creatorId) && !this.categoryId) {
+    if (chosen.some(row => !row.creatorId && !row.selectedCreatorId) && !this.categoryId) {
       this.errorMessage.set('Choose a category for creators who are new to your workspace.');
       return;
     }
@@ -410,14 +471,21 @@ export class BulkReelsImportComponent implements OnInit {
         handle: row.handle || '',
         title: row.title || 'Instagram Reel',
         displayName: row.displayName,
-        creatorId: row.creatorId || null
+        creatorId: row.creatorId || row.selectedCreatorId || null,
+        allowUnverified: !!row.requiresCreatorMatch && !row.handle
       }))
     }).subscribe({
       next: result => {
         this.saving.set(false);
         const count = result.created?.length || chosen.length;
         const creatorsCreated = result.creatorsCreated || 0;
-        this.successMessage.set(`${count} Reel${count === 1 ? '' : 's'} imported${creatorsCreated ? ` · ${creatorsCreated} creator record${creatorsCreated === 1 ? '' : 's'} added` : ''}. Metric refresh is queued.`);
+        const pendingIdentityCount = chosen.filter(row => {
+          if (!row.requiresCreatorMatch || row.handle) return false;
+          const creatorId = row.creatorId || row.selectedCreatorId;
+          const creator = this.creators.find(item => item.id === creatorId);
+          return !creator?.socialAccounts?.some(account => account.platform === 'INSTAGRAM');
+        }).length;
+        this.successMessage.set(`${count} Reel${count === 1 ? '' : 's'} imported${creatorsCreated ? ` · ${creatorsCreated} creator record${creatorsCreated === 1 ? '' : 's'} added` : ''}.${pendingIdentityCount ? ` ${pendingIdentityCount} will begin metric updates after an Instagram handle is added.` : ' Metric refresh is queued.'}`);
         this.reviewRows.update(rows => rows.map(row => row.selected ? { ...row, selected: false, alreadyTracked: true } : row));
         this.sharedQueue.set(removeSharedReels(chosen.map(row => row.url)));
         this.recount();
@@ -454,11 +522,16 @@ export class BulkReelsImportComponent implements OnInit {
     this.validCount.set(rows.filter(row => row.valid && !row.alreadyTracked).length);
     this.errorCount.set(rows.filter(row => !row.valid).length);
     this.alreadyTrackedCount.set(rows.filter(row => row.alreadyTracked).length);
-    this.hasNewCreators.set(rows.some(row => row.selected && row.valid && !row.alreadyTracked && !row.creatorId));
+    this.hasNewCreators.set(rows.some(row => row.selected && row.valid && !row.alreadyTracked && !row.creatorId && !row.selectedCreatorId));
   }
 
   private titleCaseHandle(handle: string): string {
     return handle.replace(/[._]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+  }
+
+  private placeholderCreatorName(url: string): string {
+    const shortcode = url.match(/\/(?:reel|reels)\/([^/?#]+)/i)?.[1];
+    return shortcode ? `Creator to identify · ${shortcode}` : 'Creator to identify';
   }
 
   private normalizedUrlKey(rawUrl: string): string {

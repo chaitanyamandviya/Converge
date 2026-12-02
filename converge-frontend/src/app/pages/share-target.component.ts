@@ -41,14 +41,26 @@ import { enqueueSharedReels, extractInstagramShareItems } from '../utils/reel-sh
           }
           @if (captured()) {
             <div class="rounded-[7px] bg-cv-control px-3.5 py-3 text-[12px] text-cv-ink-muted leading-relaxed">
-              Links are saved on this device until you import or clear them. Instagram often shares a Reel code without the creator name. During review, match it to a creator already in your workspace—no handle copy needed. Only a new creator needs a public @handle.
+              Links are saved on this device until you import or clear them. Instagram may share only a Reel code; you can save it now and identify the creator later. A public @handle is needed before Instagram metrics can be fetched.
             </div>
+            @if (handoffStatus() === 'checking') {
+              <p class="text-[12px] text-cv-ink-muted" role="status">Looking for your signed-in Converge workspace…</p>
+            } @else if (handoffStatus() === 'opened') {
+              <p class="text-[12px] text-cv-ink-muted" role="status">Your signed-in Converge workspace has the shared links. Switch back to it to review them.</p>
+            } @else if (handoffStatus() === 'available') {
+              <p class="text-[12px] text-cv-ink-muted" role="status">Converge appears to be open on this device. Return to that tab, or retry the handoff.</p>
+            } @else if (!authenticated()) {
+              <p class="text-[12px] text-cv-ink-muted" role="status">No signed-in Converge workspace responded. Sign in here only if you don’t already have a workspace open.</p>
+            }
           }
           <div class="flex flex-wrap items-center gap-2.5">
             @if (captured()) {
-              <button type="button" (click)="openInbox()" class="h-9 px-4 rounded-[7px] bg-cv-accent hover:bg-cv-accent-hover text-cv-on-accent text-[13px] font-medium cursor-pointer">
-                {{ authenticated() ? 'Review shared Reels' : 'Sign in to review' }}
+              <button type="button" (click)="openInbox()" [disabled]="handoffStatus() === 'checking'" class="h-9 px-4 rounded-[7px] bg-cv-accent hover:bg-cv-accent-hover text-cv-on-accent text-[13px] font-medium cursor-pointer disabled:opacity-55">
+                {{ authenticated() ? 'Review shared Reels' : handoffStatus() === 'opened' ? 'Shared links sent' : handoffStatus() === 'available' ? 'Retry signed-in workspace' : 'Find my workspace' }}
               </button>
+              @if (!authenticated() && handoffStatus() === 'available') {
+                <button type="button" (click)="signInHere()" class="h-9 px-3.5 text-[12px] text-cv-ink-muted hover:text-cv-ink cursor-pointer">Sign in here instead</button>
+              }
             }
             <a routerLink="/" class="h-9 px-3.5 rounded-[7px] border border-cv-border-strong text-cv-ink-muted hover:text-cv-ink hover:bg-cv-control inline-flex items-center text-[13px] no-underline">
               Back to Converge
@@ -65,6 +77,7 @@ export class ShareTargetComponent implements OnInit {
   readonly totalCount = signal(0);
   readonly errorMessage = signal('');
   readonly authenticated = signal(false);
+  readonly handoffStatus = signal<'idle' | 'checking' | 'opened' | 'available' | 'none'>('idle');
 
   constructor(
     private readonly route: ActivatedRoute,
@@ -85,6 +98,7 @@ export class ShareTargetComponent implements OnInit {
         this.addedCount.set(result.added);
         this.totalCount.set(result.total);
         this.captured.set(true);
+        if (!this.authenticated()) void this.requestHandoff();
       }
       this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
     }
@@ -95,8 +109,22 @@ export class ShareTargetComponent implements OnInit {
       this.router.navigate(['/workspace'], { queryParams: { view: 'bulk-reels' } });
       return;
     }
+    if (this.handoffStatus() === 'opened') return;
+    void this.requestHandoff(true);
+  }
+
+  signInHere(): void {
     this.router.navigate(['/auth'], {
       queryParams: { mode: 'signin', returnUrl: '/workspace?view=bulk-reels' }
     });
+  }
+
+  private async requestHandoff(allowSignIn = false): Promise<void> {
+    this.handoffStatus.set('checking');
+    const result = await this.auth.requestShareInboxHandoff();
+    this.handoffStatus.set(result);
+    if (result === 'none' && allowSignIn) {
+      this.signInHere();
+    }
   }
 }

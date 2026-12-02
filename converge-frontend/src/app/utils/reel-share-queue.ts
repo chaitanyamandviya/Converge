@@ -3,7 +3,7 @@ export interface SharedReelItem {
   handle?: string;
 }
 
-const REEL_SHARE_QUEUE_KEY = 'converge_shared_reels_v1';
+export const REEL_SHARE_QUEUE_KEY = 'converge_shared_reels_v1';
 
 function normalizedKey(rawUrl: string): string {
   return (rawUrl || '').trim().toLowerCase().replace(/[?#].*$/, '').replace(/\/$/, '');

@@ -462,7 +462,7 @@ export class V2ApiService {
 
   importInstagramReels(workspaceId: string, payload: {
     categoryId?: string | null;
-    items: { url: string; handle: string; title?: string; displayName?: string; creatorId?: string | null }[];
+    items: { url: string; handle: string; title?: string; displayName?: string; creatorId?: string | null; allowUnverified?: boolean }[];
   }): Observable<{ created: V2DeliverableView[]; creatorsCreated: number }> {
     return this.http.post<{ created: V2DeliverableView[]; creatorsCreated: number }>(
       `${this.base}/workspaces/${workspaceId}/instagram/reels/import`, payload

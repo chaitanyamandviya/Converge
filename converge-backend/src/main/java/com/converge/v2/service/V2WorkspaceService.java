@@ -905,13 +905,19 @@ public class V2WorkspaceService {
                 String handle = suppliedHandle.isBlank() ? parsed.optionalHandle() : cleanInstagramHandle(suppliedHandle);
                 if ((handle == null || handle.isBlank()) && requestedCreatorId != null) {
                     handle = instagramHandleByCreatorId.get(requestedCreatorId);
-                    if (handle == null || handle.isBlank()) {
-                        throw new IllegalArgumentException("This creator has no Instagram handle saved. Add their public Instagram account in creator settings, then retry.");
-                    }
                 }
                 if (handle == null || handle.isBlank()) {
                     result.put("requiresCreatorMatch", true);
-                    throw new IllegalArgumentException("Instagram shared a Reel URL without its creator handle. Select the matching creator already in your workspace to look it up, or add the public @handle if this is a new creator.");
+                    result.put("valid", true);
+                    result.put("url", parsed.canonicalUrl());
+                    result.put("title", "Instagram Reel · " + parsed.externalId());
+                    result.put("creatorId", requestedCreatorId);
+                    result.put("creatorName", requestedCreator == null ? null : requestedCreator.getDisplayName());
+                    result.put("error", requestedCreator == null
+                            ? "Instagram shared a Reel code without its creator name. You can save it now with a placeholder creator, or select a creator already in this workspace."
+                            : "This creator has no Instagram handle saved, so the link can be saved but its details and metrics will stay pending until one is added.");
+                    previews.add(result);
+                    continue;
                 }
                 if (!handle.matches("(?i)[a-z0-9._]{1,30}")) {
                     throw new IllegalArgumentException("Enter a valid Instagram handle.");
@@ -1010,11 +1016,17 @@ public class V2WorkspaceService {
             }
 
             String handle = cleanInstagramHandle(str(row.get("handle")));
-            if (handle == null || !handle.matches("(?i)[a-z0-9._]{1,30}")) {
-                throw new IllegalArgumentException("Add a valid Instagram handle for every selected Reel.");
-            }
             UUID selectedCreatorId = parseUuid(row.get("creatorId"));
-            V2Creator creator = selectedCreatorId == null ? creatorByHandle.get(handle.toLowerCase(Locale.ROOT)) : creatorById.get(selectedCreatorId);
+            boolean allowUnverified = Boolean.TRUE.equals(row.get("allowUnverified"));
+            if (handle != null && !handle.matches("(?i)[a-z0-9._]{1,30}")) {
+                throw new IllegalArgumentException("Enter a valid Instagram handle.");
+            }
+            if (handle == null && !allowUnverified) {
+                throw new IllegalArgumentException("Select a creator or save this Reel with a placeholder creator.");
+            }
+            V2Creator creator = selectedCreatorId == null
+                    ? (handle == null ? null : creatorByHandle.get(handle.toLowerCase(Locale.ROOT)))
+                    : creatorById.get(selectedCreatorId);
             if (selectedCreatorId != null && (creator == null || !access.canAddDeliverables(ctx, creator))) {
                 throw new IllegalArgumentException("A selected creator is no longer available in this workspace.");
             }
@@ -1034,29 +1046,36 @@ public class V2WorkspaceService {
                 creator.setWorkspaceId(workspaceId);
                 creator.setOwningCategoryId(createCategory.getId());
                 String displayName = str(row.get("displayName"));
-                creator.setDisplayName(truncate(displayName.isBlank() ? handle : displayName, 160));
+                if (displayName.isBlank()) displayName = handle == null ? "Creator to identify · " + shortcode : handle;
+                creator.setDisplayName(truncate(displayName, 160));
+                if (handle == null) {
+                    creator.setNotes("Instagram identity is not confirmed yet. Add the creator's public @handle to fetch Reel details and metrics.");
+                }
                 creator.setCreatedBy(ctx.user().getId());
                 creator = creatorRepo.save(creator);
                 creatorsCreated++;
                 creatorById.put(creator.getId(), creator);
-                creatorByHandle.put(handle.toLowerCase(Locale.ROOT), creator);
+                if (handle != null) creatorByHandle.put(handle.toLowerCase(Locale.ROOT), creator);
             }
 
-            Optional<V2CreatorSocialAccount> conflictingAccount = socialAccountRepo
-                    .findByWorkspaceIdAndOwningCategoryIdAndPlatformAndHandleIgnoreCase(
-                            workspaceId, creator.getOwningCategoryId(), "INSTAGRAM", "@" + handle);
-            if (conflictingAccount.isPresent() && !creator.getId().equals(conflictingAccount.get().getCreatorId())) {
-                String ownerName = creatorRepo.findById(conflictingAccount.get().getCreatorId())
-                        .map(V2Creator::getDisplayName).orElse("another creator");
-                throw new IllegalArgumentException("@" + handle + " is already linked to " + ownerName + ". Choose that creator instead.");
+            if (handle != null) {
+                Optional<V2CreatorSocialAccount> conflictingAccount = socialAccountRepo
+                        .findByWorkspaceIdAndOwningCategoryIdAndPlatformAndHandleIgnoreCase(
+                                workspaceId, creator.getOwningCategoryId(), "INSTAGRAM", "@" + handle);
+                if (conflictingAccount.isPresent() && !creator.getId().equals(conflictingAccount.get().getCreatorId())) {
+                    String ownerName = creatorRepo.findById(conflictingAccount.get().getCreatorId())
+                            .map(V2Creator::getDisplayName).orElse("another creator");
+                    throw new IllegalArgumentException("@" + handle + " is already linked to " + ownerName + ". Choose that creator instead.");
+                }
+                attachSocialAccountInternal(creator, "INSTAGRAM", handle);
             }
-            attachSocialAccountInternal(creator, "INSTAGRAM", handle);
 
             Map<String, Object> deliverablePayload = new LinkedHashMap<>();
             deliverablePayload.put("url", parsed.canonicalUrl());
             deliverablePayload.put("creatorId", creator.getId());
-            deliverablePayload.put("creatorHandle", handle);
-            deliverablePayload.put("title", str(row.get("title")));
+            if (handle != null) deliverablePayload.put("creatorHandle", handle);
+            String title = str(row.get("title"));
+            deliverablePayload.put("title", title.isBlank() ? "Instagram Reel · " + shortcode : title);
             created.add(addDeliverableInternal(workspaceId, deliverablePayload, auth));
             trackedShortcodes.add(shortcode);
         }
@@ -1193,7 +1212,26 @@ public class V2WorkspaceService {
         if (subscribers != null) {
             try { account.setFollowersCount(Long.parseLong(String.valueOf(subscribers))); } catch (NumberFormatException ignored) { }
         }
-        return socialAccountRepo.save(account);
+        account = socialAccountRepo.save(account);
+        if ("INSTAGRAM".equals(platform)) {
+            // Reel imports without an author are deliberately held until the manager links
+            // the correct public Instagram account. Resume those syncs as soon as identity
+            // becomes available instead of making the manager re-add the post.
+            List<V2Deliverable> waiting = deliverableRepo.findByCreatorIdOrderByCreatedAtDesc(creatorId).stream()
+                    .filter(d -> "INSTAGRAM".equalsIgnoreCase(d.getPlatform()))
+                    .filter(d -> "ACCOUNT_INELIGIBLE".equalsIgnoreCase(d.getSyncState()))
+                    .filter(d -> "IG_HANDLE_REQUIRED".equalsIgnoreCase(d.getSyncErrorCode()))
+                    .toList();
+            for (V2Deliverable deliverable : waiting) {
+                deliverable.setSocialAccountId(account.getId());
+                deliverable.setSyncState("QUEUED");
+                deliverable.setSyncErrorCode(null);
+                deliverable.setSyncErrorDetail(null);
+                deliverableRepo.save(deliverable);
+                syncWorker.enqueueDeliverableSync(deliverable, 10);
+            }
+        }
+        return account;
     }
 
     private Map<String, Object> verifySocialAccount(String platform, String rawHandle) {
@@ -1414,7 +1452,12 @@ public class V2WorkspaceService {
         String customTitle = str(payload.get("title"));
         d.setTitle(truncate(!customTitle.isEmpty() ? customTitle : (creator.getDisplayName() + " · " + parsed.contentType().replace('_', ' ')), 250));
         d.setDataTier("PENDING");
-        d.setSyncState("QUEUED");
+        boolean waitingForInstagramIdentity = "INSTAGRAM".equalsIgnoreCase(parsed.platform()) && matchedAcc == null;
+        d.setSyncState(waitingForInstagramIdentity ? "ACCOUNT_INELIGIBLE" : "QUEUED");
+        if (waitingForInstagramIdentity) {
+            d.setSyncErrorCode("IG_HANDLE_REQUIRED");
+            d.setSyncErrorDetail("Add this creator's public Instagram handle to fetch Reel details and metrics.");
+        }
         d.setComplianceStatus("PENDING");
         d.setCreatedBy(ctx.user().getId());
         d = deliverableRepo.save(d);
@@ -1446,7 +1489,7 @@ public class V2WorkspaceService {
         }
 
         // Enqueue high-priority async sync job immediately
-        syncWorker.enqueueDeliverableSync(d, 10);
+        if (!waitingForInstagramIdentity) syncWorker.enqueueDeliverableSync(d, 10);
 
         Map<UUID, V2Category> catById = categoryRepo.findByWorkspaceIdOrderByNameAsc(workspaceId)
                 .stream().collect(Collectors.toMap(V2Category::getId, c -> c));

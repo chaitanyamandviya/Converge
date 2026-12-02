@@ -201,6 +201,14 @@ export class AuthService implements OnDestroy {
             });
           }
         }
+        if (msg.type === 'OPEN_SHARED_REELS' && msg.targetTabId === this.tabId
+            && this.isAuthenticated() && this.isBrandUser() && typeof msg.requestId === 'string') {
+          this.ngZone.run(() => {
+            window.dispatchEvent(new CustomEvent('converge-open-shared-reels', {
+              detail: { requestId: msg.requestId }
+            }));
+          });
+        }
       };
     }
 
@@ -237,7 +245,7 @@ export class AuthService implements OnDestroy {
     }
   }
 
-  private readActiveTabsMap(): Record<string, ActiveTabRecord> {
+  private readActiveTabsMap(maxAgeMs = HEARTBEAT_STALE_MS): Record<string, ActiveTabRecord> {
     if (typeof localStorage === 'undefined') return {};
     try {
       const raw = localStorage.getItem(ACTIVE_TABS_REGISTRY_KEY);
@@ -249,13 +257,53 @@ export class AuthService implements OnDestroy {
       for (const [k, v] of Object.entries(parsed)) {
         const rec = v as ActiveTabRecord;
         if (rec && typeof rec.email === 'string' && typeof rec.lastSeenMs === 'number'
-            && now - rec.lastSeenMs <= HEARTBEAT_STALE_MS) {
+            && now - rec.lastSeenMs <= maxAgeMs) {
           cleaned[k] = rec;
         }
       }
       return cleaned;
     } catch {
       return {};
+    }
+  }
+
+  /** Ask an existing signed-in workspace tab to open the inbox without sharing credentials. */
+  async requestShareInboxHandoff(): Promise<'opened' | 'available' | 'none'> {
+    const candidates = Object.entries(this.readActiveTabsMap(5 * 60 * 1000))
+      .filter(([id]) => id !== this.tabId)
+      .sort((a, b) => b[1].lastSeenMs - a[1].lastSeenMs)
+      .slice(0, 3);
+    if (!candidates.length) return 'none';
+    if (!this.channel) return 'available';
+
+    for (const [targetTabId] of candidates) {
+      const requestId = this.createUniqueId();
+      const acknowledged = await new Promise<boolean>(resolve => {
+        let settled = false;
+        const finish = (value: boolean) => {
+          if (settled) return;
+          settled = true;
+          this.channel?.removeEventListener('message', onMessage);
+          resolve(value);
+        };
+        const onMessage = (event: MessageEvent) => {
+          const msg = event.data;
+          if (msg?.type === 'SHARE_INBOX_OPENED' && msg?.requestId === requestId && msg?.targetTabId === targetTabId) {
+            finish(true);
+          }
+        };
+        this.channel?.addEventListener('message', onMessage);
+        this.channel?.postMessage({ type: 'OPEN_SHARED_REELS', requestId, targetTabId, requesterRuntimeId: this.runtimeId });
+        setTimeout(() => finish(false), 650);
+      });
+      if (acknowledged) return 'opened';
+    }
+    return 'available';
+  }
+
+  acknowledgeShareInboxHandoff(requestId: string): void {
+    if (requestId && this.channel) {
+      this.channel.postMessage({ type: 'SHARE_INBOX_OPENED', requestId, targetTabId: this.tabId });
     }
   }
 

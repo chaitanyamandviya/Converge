@@ -2127,6 +2127,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   @ViewChild('acctMenuHost') acctMenuHost?: ElementRef<HTMLElement>;
   @ViewChild('workspaceDialog') private workspaceDialog?: ElementRef<HTMLElement>;
   private previouslyFocused: HTMLElement | null = null;
+  private pendingShareInboxRequestId: string | null = null;
 
   readonly bootLoading = signal(true);
   readonly stageLoading = signal(false);
@@ -2299,6 +2300,28 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   ngOnDestroy(): void {
     this.exitCtrl.destroy();
+  }
+
+  @HostListener('window:converge-open-shared-reels', ['$event'])
+  handleSharedReelsHandoff(event: Event): void {
+    const requestId = (event as CustomEvent<{ requestId?: string }>).detail?.requestId;
+    if (!requestId || !this.isBrandManager()) return;
+    if (this.bootstrap()?.hasWorkspace && this.bootstrap()?.workspace) {
+      this.openCollection('bulk-reels');
+      window.focus();
+      this.auth.acknowledgeShareInboxHandoff(requestId);
+    } else {
+      this.pendingShareInboxRequestId = requestId;
+    }
+  }
+
+  private completePendingShareInboxHandoff(): void {
+    const requestId = this.pendingShareInboxRequestId;
+    if (!requestId || !this.isBrandManager() || !this.bootstrap()?.hasWorkspace) return;
+    this.pendingShareInboxRequestId = null;
+    this.openCollection('bulk-reels');
+    window.focus();
+    this.auth.acknowledgeShareInboxHandoff(requestId);
   }
 
   confirmDashboardExit(_nextUrl: string): Observable<boolean> {
@@ -2485,6 +2508,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
         if (cachedOv) this.overview.set(cachedOv);
         this.restoreWorkspaceViewFromUrl();
       }
+      this.completePendingShareInboxHandoff();
       this.revalidating.set(true);
     } else {
       this.bootLoading.set(true);
@@ -2500,6 +2524,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
           this.refreshRequestsQuiet();
           this.restoreWorkspaceViewFromUrl();
         }
+        this.completePendingShareInboxHandoff();
       },
       error: err => {
         this.bootLoading.set(false);
