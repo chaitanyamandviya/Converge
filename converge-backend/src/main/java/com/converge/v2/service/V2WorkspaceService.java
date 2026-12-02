@@ -891,7 +891,7 @@ public class V2WorkspaceService {
                 }
                 String handle = suppliedHandle.isBlank() ? parsed.optionalHandle() : cleanInstagramHandle(suppliedHandle);
                 if (handle == null || handle.isBlank()) {
-                    throw new IllegalArgumentException("Add the Reel creator's Instagram handle for this link.");
+                    throw new IllegalArgumentException("Instagram shared a Reel URL without its creator handle. A Reel shortcode does not identify the author; add the creator's public @handle on this line so Meta can fetch the post details.");
                 }
                 if (!handle.matches("(?i)[a-z0-9._]{1,30}")) {
                     throw new IllegalArgumentException("Enter a valid Instagram handle.");

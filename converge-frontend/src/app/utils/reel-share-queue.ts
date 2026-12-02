@@ -1,43 +1,100 @@
+export interface SharedReelItem {
+  url: string;
+  handle?: string;
+}
+
 const REEL_SHARE_QUEUE_KEY = 'converge_shared_reels_v1';
 
 function normalizedKey(rawUrl: string): string {
   return (rawUrl || '').trim().toLowerCase().replace(/[?#].*$/, '').replace(/\/$/, '');
 }
 
-export function readSharedReelQueue(): string[] {
+function cleanHandle(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const handle = value.trim().replace(/^@+/, '').toLowerCase();
+  return /^[a-z0-9._]{1,30}$/.test(handle) ? handle : undefined;
+}
+
+function canonicalizeInstagramReel(rawUrl: string, suppliedHandle?: unknown): SharedReelItem | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (!['instagram.com', 'www.instagram.com', 'm.instagram.com', 'instagr.am', 'www.instagr.am'].includes(host)) return null;
+    if (parsed.protocol !== 'https:') return null;
+    const match = parsed.pathname.match(/^\/(?:([a-z0-9._]{1,30})\/)?reels?\/([a-z0-9_-]{4,64})\/?$/i);
+    if (!match) return null;
+    return {
+      url: `https://www.instagram.com/reel/${match[2]}/`,
+      handle: cleanHandle(match[1]) || cleanHandle(suppliedHandle)
+    };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeStoredItem(value: unknown): SharedReelItem | null {
+  if (typeof value === 'string') return canonicalizeInstagramReel(value);
+  if (!value || typeof value !== 'object') return null;
+  const item = value as { url?: unknown; handle?: unknown };
+  if (typeof item.url !== 'string') return null;
+  return canonicalizeInstagramReel(item.url, item.handle);
+}
+
+export function readSharedReelItems(): SharedReelItem[] {
   if (typeof localStorage === 'undefined') return [];
   try {
     const stored = JSON.parse(localStorage.getItem(REEL_SHARE_QUEUE_KEY) || '[]');
     if (!Array.isArray(stored)) return [];
-    return [...new Set(stored.filter((item): item is string => typeof item === 'string' && /^https:\/\/(www\.)?instagram\.com\//i.test(item)))];
+    const byUrl = new Map<string, SharedReelItem>();
+    for (const raw of stored) {
+      const item = normalizeStoredItem(raw);
+      if (!item) continue;
+      const key = normalizedKey(item.url);
+      const existing = byUrl.get(key);
+      if (!existing || (!existing.handle && item.handle)) byUrl.set(key, item);
+    }
+    return [...byUrl.values()];
   } catch {
     return [];
   }
 }
 
-export function enqueueSharedReels(urls: string[]): { added: number; total: number } {
-  const current = readSharedReelQueue();
-  const known = new Set(current.map(normalizedKey));
-  const next = [...current];
-  for (const url of urls) {
-    const key = normalizedKey(url);
-    if (!key || known.has(key)) continue;
-    known.add(key);
-    next.push(url);
+/** Kept as a URL-only view for inbox badges and existing callers. */
+export function readSharedReelQueue(): string[] {
+  return readSharedReelItems().map(item => item.url);
+}
+
+export function enqueueSharedReels(items: SharedReelItem[]): { added: number; total: number } {
+  const current = readSharedReelItems();
+  const byUrl = new Map(current.map(item => [normalizedKey(item.url), item]));
+  let added = 0;
+  for (const raw of items) {
+    const item = normalizeStoredItem(raw);
+    if (!item) continue;
+    const key = normalizedKey(item.url);
+    const existing = byUrl.get(key);
+    if (!existing) {
+      byUrl.set(key, item);
+      added++;
+    } else if (!existing.handle && item.handle) {
+      // A later share may include richer text for a Reel already in the inbox.
+      byUrl.set(key, item);
+    }
   }
+  const next = [...byUrl.values()];
   if (typeof localStorage !== 'undefined') {
     try { localStorage.setItem(REEL_SHARE_QUEUE_KEY, JSON.stringify(next)); } catch { /* Keep the current page usable if storage is unavailable. */ }
   }
-  return { added: next.length - current.length, total: next.length };
+  return { added, total: next.length };
 }
 
 export function removeSharedReels(urls: string[]): string[] {
   const removed = new Set(urls.map(normalizedKey));
-  const next = readSharedReelQueue().filter(url => !removed.has(normalizedKey(url)));
+  const next = readSharedReelItems().filter(item => !removed.has(normalizedKey(item.url)));
   if (typeof localStorage !== 'undefined') {
     try { localStorage.setItem(REEL_SHARE_QUEUE_KEY, JSON.stringify(next)); } catch { /* Ignore a storage cleanup failure. */ }
   }
-  return next;
+  return next.map(item => item.url);
 }
 
 export function clearSharedReelQueue(): void {
@@ -45,20 +102,45 @@ export function clearSharedReelQueue(): void {
   try { localStorage.removeItem(REEL_SHARE_QUEUE_KEY); } catch { /* Ignore a storage cleanup failure. */ }
 }
 
-export function extractInstagramReelUrls(values: string[]): string[] {
-  const found = new Set<string>();
+function extractSharedHandle(values: string[]): string | undefined {
+  const text = values.join('\n');
+  const contextual = [
+    /\b(?:reel|post|video)\s+(?:by|from)\s+@?([a-z0-9._]{1,30})\b/i,
+    /\b(?:by|from)\s+@([a-z0-9._]{1,30})\b/i
+  ];
+  for (const pattern of contextual) {
+    const match = text.match(pattern);
+    const handle = cleanHandle(match?.[1]);
+    if (handle) return handle;
+  }
+
+  // Instagram sometimes puts only one @handle in the share text without a label.
+  const mentions = [...text.matchAll(/(?:^|[^a-z0-9._])@([a-z0-9._]{1,30})\b/gi)]
+    .map(match => cleanHandle(match[1]))
+    .filter((handle): handle is string => !!handle);
+  const unique = [...new Set(mentions)];
+  return unique.length === 1 ? unique[0] : undefined;
+}
+
+/** Extract Reel URLs and preserve creator identity when Instagram includes it in its URL or share text. */
+export function extractInstagramShareItems(values: string[]): SharedReelItem[] {
+  const found = new Map<string, SharedReelItem>();
+  const sharedHandle = extractSharedHandle(values);
   for (const value of values) {
     const candidates = value.match(/https?:\/\/[^\s<>"']+/gi) || [];
     for (const candidate of candidates) {
-      const cleaned = candidate.replace(/[),.;!?\]}]+$/, '');
-      try {
-        const parsed = new URL(cleaned);
-        const host = parsed.hostname.toLowerCase();
-        if (!['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(host) || parsed.protocol !== 'https:') continue;
-        const match = parsed.pathname.match(/^\/(?:[a-z0-9._]{1,30}\/)?reels?\/([a-z0-9_-]{4,64})\/?$/i);
-        if (match) found.add(`https://www.instagram.com/reel/${match[1]}/`);
-      } catch { /* Ignore unrelated or malformed shared text. */ }
+      const cleaned = candidate.replace(/[),.;!\]}]+$/, '');
+      const item = canonicalizeInstagramReel(cleaned, sharedHandle);
+      if (!item) continue;
+      const key = normalizedKey(item.url);
+      const existing = found.get(key);
+      if (!existing || (!existing.handle && item.handle)) found.set(key, item);
     }
   }
-  return [...found];
+  return [...found.values()];
+}
+
+/** URL-only helper retained for callers that do not need share metadata. */
+export function extractInstagramReelUrls(values: string[]): string[] {
+  return extractInstagramShareItems(values).map(item => item.url);
 }

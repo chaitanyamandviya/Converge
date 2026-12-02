@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnInit, Output, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { LucideCircleCheck, LucideExternalLink, LucideRefreshCw, LucideVideo } from '@lucide/angular';
 import { V2ApiService, V2CategorySummary, V2CreatorSummary, V2InstagramReelPreview } from '../services/v2-api.service';
-import { clearSharedReelQueue, readSharedReelQueue, removeSharedReels } from '../utils/reel-share-queue';
+import { clearSharedReelQueue, readSharedReelItems, removeSharedReels } from '../utils/reel-share-queue';
 
 interface ReelReviewRow extends V2InstagramReelPreview {
   selected: boolean;
@@ -75,18 +75,18 @@ interface ReelReviewRow extends V2InstagramReelPreview {
           </div>
           <div class="block space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <label for="bulk-reel-source" class="text-[13px] font-medium">Reel URL and creator handle</label>
+              <label for="bulk-reel-source" class="text-[13px] font-medium">Instagram Reel links</label>
               <label class="h-8 px-3 rounded-[7px] border km-border-med text-[12px] font-medium cursor-pointer km-row-btn inline-flex items-center">
                 Upload CSV or text file
                 <input type="file" accept=".csv,.txt,text/csv,text/plain" (change)="readFile($event)" class="sr-only" />
               </label>
             </div>
             <textarea id="bulk-reel-source" [(ngModel)]="sourceText" rows="8" maxlength="30000"
-              placeholder="https://www.instagram.com/reel/SHORTCODE/&#9;@creatorhandle&#10;https://www.instagram.com/reel/ANOTHER/&#9;anothercreator"
+              placeholder="https://www.instagram.com/reel/SHORTCODE/&#10;https://www.instagram.com/reel/ANOTHER/, @creatorhandle"
               class="w-full min-h-[190px] resize-y rounded-[8px] border km-input px-3.5 py-3 text-[13px] leading-6 font-mono"
               aria-describedby="reel-format-help"></textarea>
             <span id="reel-format-help" class="block text-[12px] km-muted leading-relaxed">
-              One Reel per line. Add the public Instagram handle after a comma or tab. A Reel link alone usually does not reveal who posted it. CSV columns: Reel URL, Instagram handle.
+              Share Reels directly from Instagram or paste one public link per line. Converge keeps a creator handle when Instagram includes it in the shared content. If the link contains only a shortcode, add the handle after a comma or tab so Meta can find the creator's post. CSV columns: Reel URL, Instagram handle.
             </span>
           </div>
 
@@ -242,13 +242,18 @@ export class BulkReelsImportComponent implements OnInit {
   constructor(private readonly api: V2ApiService) {}
 
   ngOnInit(): void {
-    const captured = readSharedReelQueue();
+    const capturedItems = readSharedReelItems();
+    const captured = capturedItems.map(item => item.url);
     this.sharedQueue.set(captured);
     if (!captured.length) return;
     const currentLines = this.sourceText.trim() ? this.sourceText.trim().split(/\r?\n/) : [];
     const capturedKeys = new Set(captured.map(url => this.normalizedUrlKey(url)));
-    this.sourceText = [...captured, ...currentLines.filter(line => !capturedKeys.has(this.normalizedUrlKey(line.split(/[\t,|]/)[0])))].join('\n');
-    this.successMessage.set(`${captured.length} shared Reel link${captured.length === 1 ? '' : 's'} are ready. Add a creator handle if Instagram shared only the URL, then check the links.`);
+    const capturedLines = capturedItems.map(item => item.handle ? `${item.url}\t@${item.handle}` : item.url);
+    this.sourceText = [...capturedLines, ...currentLines.filter(line => !capturedKeys.has(this.normalizedUrlKey(line.split(/[\t,|]/)[0])))].join('\n');
+    const withCreator = capturedItems.filter(item => item.handle).length;
+    this.successMessage.set(withCreator
+      ? `${captured.length} shared Reel link${captured.length === 1 ? '' : 's'} are ready; creator details were carried over for ${withCreator}. Check the links to continue.`
+      : `${captured.length} Reel link${captured.length === 1 ? '' : 's'} received. Instagram shared the link without its creator handle; add the handle if Meta cannot identify the post.`);
   }
 
   preview(): void {
@@ -256,7 +261,7 @@ export class BulkReelsImportComponent implements OnInit {
     this.successMessage.set('');
     const parsed = this.parseSource(this.sourceText);
     if (!parsed.length) {
-      this.errorMessage.set('Paste at least one Reel URL, with an Instagram handle for each creator.');
+      this.errorMessage.set('Paste at least one public Instagram Reel URL.');
       return;
     }
     if (parsed.length > 50) {

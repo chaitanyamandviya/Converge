@@ -3,7 +3,7 @@ import { Component, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ConvergeMarkComponent } from '../components/converge-mark.component';
 import { AuthService } from '../services/auth.service';
-import { enqueueSharedReels, extractInstagramReelUrls } from '../utils/reel-share-queue';
+import { enqueueSharedReels, extractInstagramShareItems } from '../utils/reel-share-queue';
 
 @Component({
   selector: 'app-share-target',
@@ -41,7 +41,7 @@ import { enqueueSharedReels, extractInstagramReelUrls } from '../utils/reel-shar
           }
           @if (captured()) {
             <div class="rounded-[7px] bg-cv-control px-3.5 py-3 text-[12px] text-cv-ink-muted leading-relaxed">
-              Shared links are saved on this device until you import or clear them. Instagram may share only the Reel URL; if so, add the creator’s handle during review so Converge can fetch its details.
+              Links are saved on this device until you import or clear them. Converge keeps the creator handle if Instagram includes it. A standard Reel link usually contains only a shortcode, so Converge may still need the creator's handle to fetch the Reel details.
             </div>
           }
           <div class="flex flex-wrap items-center gap-2.5">
@@ -77,11 +77,11 @@ export class ShareTargetComponent implements OnInit {
     const params = this.route.snapshot.queryParamMap;
     const sharedValues = ['url', 'text', 'title'].map(key => params.get(key) || '').filter(Boolean);
     if (sharedValues.length) {
-      const urls = extractInstagramReelUrls(sharedValues);
-      if (!urls.length) {
+      const reels = extractInstagramShareItems(sharedValues);
+      if (!reels.length) {
         this.errorMessage.set('Converge could not find a public Instagram Reel link in the shared content.');
       } else {
-        const result = enqueueSharedReels(urls);
+        const result = enqueueSharedReels(reels);
         this.addedCount.set(result.added);
         this.totalCount.set(result.total);
         this.captured.set(true);
