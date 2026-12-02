@@ -9,21 +9,16 @@ import com.converge.v2.ingestion.InstagramIngestionAdapter;
 import com.converge.v2.ingestion.PlatformIngestionAdapter;
 import com.converge.v2.ingestion.YouTubeIngestionAdapter;
 import com.converge.v2.repository.*;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.security.SecureRandom;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -57,10 +52,6 @@ public class V2WorkspaceService {
     private final V2SharedReportRepository reportRepo;
     private final V2SyncJobRepository syncJobRepo;
     private final DeliverableShareRepository deliverableShareRepo;
-    private final Cache<String, Map<String, Object>> overviewCache = Caffeine.newBuilder()
-            .maximumSize(1_000).expireAfterWrite(Duration.ofSeconds(20)).build();
-    private final Cache<String, Map<String, Object>> detailCache = Caffeine.newBuilder()
-            .maximumSize(5_000).expireAfterWrite(Duration.ofSeconds(20)).build();
 
     @Value("${app.frontend.url:https://converge-etp.pages.dev}")
     private String frontendUrl = "https://converge-etp.pages.dev";
@@ -204,8 +195,7 @@ public class V2WorkspaceService {
     @Transactional(readOnly = true)
     public Map<String, Object> getOverview(UUID workspaceId, Authentication auth) {
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
-        String cacheKey = overviewScopeKey(ctx);
-        return overviewCache.get(cacheKey, ignored -> buildOverview(workspaceId, ctx));
+        return buildOverview(workspaceId, ctx);
     }
 
     private Map<String, Object> buildOverview(UUID workspaceId, V2AccessService.CallerContext ctx) {
@@ -281,28 +271,6 @@ public class V2WorkspaceService {
         return out;
     }
 
-    private String overviewScopeKey(V2AccessService.CallerContext ctx) {
-        String assignedCategories = ctx.assignedCategoryIds().stream().map(UUID::toString).sorted()
-                .collect(Collectors.joining(","));
-        return ctx.workspace().getId() + ":" + ctx.user().getId() + ":" + ctx.member().getId()
-                + ":" + ctx.member().getRole() + ":" + assignedCategories;
-    }
-
-    private void invalidateWorkspaceOverviewAfterCommit(UUID workspaceId) {
-        Runnable invalidate = () -> {
-            String prefix = workspaceId + ":";
-            overviewCache.asMap().keySet().removeIf(key -> key.startsWith(prefix));
-            detailCache.asMap().keySet().removeIf(key -> key.startsWith(prefix));
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { invalidate.run(); }
-            });
-        } else {
-            invalidate.run();
-        }
-    }
-
     private List<Map<String, Object>> buildPersonalRecentActivity(
             V2AccessService.CallerContext ctx,
             List<V2Campaign> campaigns,
@@ -353,7 +321,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public V2Workspace updateWorkspace(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         access.requireOrgManager(ctx);
         V2Workspace ws = ctx.workspace();
@@ -376,8 +343,7 @@ public class V2WorkspaceService {
         if (!ctx.isOrgManager() && !ctx.assignedCategoryIds().contains(categoryId)) {
             throw new AccessDeniedException("You do not have access to this category.");
         }
-        String cacheKey = overviewScopeKey(ctx) + ":category:" + categoryId;
-        return detailCache.get(cacheKey, ignored -> buildCategoryDetail(workspaceId, categoryId, ctx));
+        return buildCategoryDetail(workspaceId, categoryId, ctx);
     }
 
     private Map<String, Object> buildCategoryDetail(UUID workspaceId, UUID categoryId, V2AccessService.CallerContext ctx) {
@@ -439,7 +405,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public V2Category createCategory(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         access.requireOrgManager(ctx);
 
@@ -473,7 +438,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public V2Category updateCategory(UUID workspaceId, UUID categoryId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         access.requireOrgManager(ctx);
 
@@ -496,7 +460,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public void deleteCategory(UUID workspaceId, UUID categoryId, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         access.requireOrgManager(ctx);
         V2Category category = categoryRepo.findById(categoryId)
@@ -596,7 +559,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public V2CollaborationRequest inviteCategoryManager(UUID workspaceId, UUID categoryId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         access.requireOrgManager(ctx);
 
@@ -616,7 +578,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public void removeCategoryManager(UUID workspaceId, UUID categoryId, UUID memberId, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         access.requireOrgManager(ctx);
         catManagerRepo.deleteByCategoryIdAndMemberId(categoryId, memberId);
@@ -670,7 +631,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public Map<String, Object> createCampaign(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         if (payload == null) throw new IllegalArgumentException("Campaign details are required.");
         UUID owningCatId = resolveTargetOwnCategory(ctx, parseUuid(payload.get("categoryId")));
@@ -740,8 +700,7 @@ public class V2WorkspaceService {
         if (!access.canAccessCampaign(ctx, camp, false)) {
             throw new AccessDeniedException("You do not have access to this campaign.");
         }
-        String cacheKey = overviewScopeKey(ctx) + ":campaign:" + campaignId;
-        return detailCache.get(cacheKey, ignored -> buildCampaignDetail(campaignId, ctx, camp));
+        return buildCampaignDetail(campaignId, ctx, camp);
     }
 
     private Map<String, Object> buildCampaignDetail(UUID campaignId, V2AccessService.CallerContext ctx, V2Campaign camp) {
@@ -964,7 +923,6 @@ public class V2WorkspaceService {
     @Transactional
     public Map<String, Object> importInstagramReels(
             UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         requireOrgManagerForReelImport(ctx);
 
@@ -1116,7 +1074,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public Map<String, Object> createCreator(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         UUID owningCatId = resolveTargetOwnCategory(ctx, parseUuid(payload.get("categoryId")));
         access.requireCategoryManagerForOwnCategory(ctx, owningCatId);
@@ -1151,7 +1108,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public Map<String, Object> updateCreator(UUID workspaceId, UUID creatorId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         V2Creator creator = creatorRepo.findById(creatorId)
                 .orElseThrow(() -> new IllegalArgumentException("Creator not found."));
@@ -1175,7 +1131,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public void deleteCreator(UUID workspaceId, UUID creatorId, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         V2Creator creator = creatorRepo.findById(creatorId)
                 .orElseThrow(() -> new IllegalArgumentException("Creator not found."));
@@ -1193,7 +1148,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public V2CreatorSocialAccount addSocialAccount(UUID workspaceId, UUID creatorId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         V2Creator creator = creatorRepo.findById(creatorId)
                 .orElseThrow(() -> new IllegalArgumentException("Creator not found."));
@@ -1317,8 +1271,7 @@ public class V2WorkspaceService {
         if (!access.canAccessCreator(ctx, creator, false)) {
             throw new AccessDeniedException("You do not have access to this creator.");
         }
-        String cacheKey = overviewScopeKey(ctx) + ":creator:" + creatorId;
-        return detailCache.get(cacheKey, ignored -> buildCreatorDetail(creatorId, ctx, creator));
+        return buildCreatorDetail(creatorId, ctx, creator);
     }
 
     private Map<String, Object> buildCreatorDetail(UUID creatorId, V2AccessService.CallerContext ctx, V2Creator creator) {
@@ -1341,13 +1294,11 @@ public class V2WorkspaceService {
 
     @Transactional
     public Map<String, Object> addDeliverable(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         return addDeliverableInternal(workspaceId, payload, auth);
     }
 
     @Transactional
     public List<Map<String, Object>> addDeliverables(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         Object rawPosts = payload.get("posts");
         if (!(rawPosts instanceof List<?> posts) || posts.isEmpty()) {
             throw new IllegalArgumentException("Select at least one post to add.");
@@ -1506,15 +1457,13 @@ public class V2WorkspaceService {
         if (!access.canAccessDeliverable(ctx, d, camp, creator, false)) {
             throw new AccessDeniedException("You do not have access to this deliverable.");
         }
-        String cacheKey = overviewScopeKey(ctx) + ":deliverable:" + deliverableId;
         V2Campaign authorizedCampaign = camp;
         V2Creator authorizedCreator = creator;
-        return detailCache.get(cacheKey, ignored -> buildDeliverableDetail(ctx, d, authorizedCampaign, authorizedCreator));
+        return buildDeliverableDetail(ctx, d, authorizedCampaign, authorizedCreator);
     }
 
     @Transactional
     public void deleteDeliverable(UUID workspaceId, UUID deliverableId, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         V2Deliverable deliverable = deliverableRepo.findById(deliverableId)
                 .filter(d -> workspaceId.equals(d.getWorkspaceId()))
@@ -1552,7 +1501,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public Map<String, Object> triggerDeliverableSync(UUID workspaceId, UUID deliverableId, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         V2Deliverable d = deliverableRepo.findById(deliverableId)
                 .orElseThrow(() -> new IllegalArgumentException("Deliverable not found."));
@@ -1569,7 +1517,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public V2DeliverableFinancial upsertFinancials(UUID workspaceId, UUID deliverableId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         if (ctx.isOrgManager()) {
             throw new AccessDeniedException("Organization managers have read-only oversight.");
@@ -1600,7 +1547,6 @@ public class V2WorkspaceService {
 
     @Transactional
     public V2CollaborationRequest sendCollaborationRequest(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
-        invalidateWorkspaceOverviewAfterCommit(workspaceId);
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         if (ctx.isOrgManager()) {
             throw new AccessDeniedException("Category managers initiate collaboration requests.");
@@ -1799,6 +1745,15 @@ public class V2WorkspaceService {
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         String title = str(payload.get("title"));
         if (title.isEmpty()) title = ctx.workspace().getName() + " Report";
+        UUID campaignId = parseUuid(payload.get("campaignId"));
+        if (campaignId != null) {
+            V2Campaign campaign = campaignRepo.findById(campaignId)
+                    .filter(c -> workspaceId.equals(c.getWorkspaceId()))
+                    .orElseThrow(() -> new IllegalArgumentException("Campaign not found in this workspace."));
+            if (!access.canAccessCampaign(ctx, campaign, false)) {
+                throw new AccessDeniedException("You do not have access to create a report for this campaign.");
+            }
+        }
 
         V2SharedReport rpt = new V2SharedReport();
         rpt.setWorkspaceId(workspaceId);
@@ -1806,7 +1761,7 @@ public class V2WorkspaceService {
                 ? ctx.assignedCategoryIds().iterator().next() : null);
         rpt.setPublicToken(generateToken(24));
         rpt.setTitle(title);
-        rpt.setCampaignId(parseUuid(payload.get("campaignId")));
+        rpt.setCampaignId(campaignId);
         rpt.setCategoryIdsCsv(str(payload.get("categoryIds")));
         rpt.setIncludeBudget(Boolean.TRUE.equals(payload.get("includeBudget")));
         rpt.setCreatedBy(ctx.user().getId());
@@ -1837,7 +1792,8 @@ public class V2WorkspaceService {
                 .orElseThrow(() -> new IllegalArgumentException("Workspace not found."));
 
         List<V2Deliverable> delivs = rpt.getCampaignId() != null
-                ? deliverableRepo.findByCampaignIdOrderByCreatedAtDesc(rpt.getCampaignId())
+                ? deliverableRepo.findByCampaignIdOrderByCreatedAtDesc(rpt.getCampaignId()).stream()
+                    .filter(d -> ws.getId().equals(d.getWorkspaceId())).toList()
                 : (rpt.getOwningCategoryId() != null
                 ? deliverableRepo.findByWorkspaceIdAndOwningCategoryIdInOrderByCreatedAtDesc(ws.getId(), List.of(rpt.getOwningCategoryId()))
                 : deliverableRepo.findByWorkspaceIdOrderByCreatedAtDesc(ws.getId()));
@@ -1887,12 +1843,16 @@ public class V2WorkspaceService {
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         List<V2Campaign> camps = loadVisibleCampaigns(ctx);
         List<V2Creator> creators = loadVisibleCreators(ctx);
-        List<V2Deliverable> delivs = campaignId != null
-                ? deliverableRepo.findByCampaignIdOrderByCreatedAtDesc(campaignId)
-                : loadVisibleDeliverables(ctx, camps, creators);
+        List<V2Deliverable> delivs = loadVisibleDeliverables(ctx, camps, creators);
+        if (campaignId != null) {
+            if (camps.stream().noneMatch(c -> campaignId.equals(c.getId()))) {
+                throw new AccessDeniedException("You do not have access to this campaign export.");
+            }
+            delivs = delivs.stream().filter(d -> campaignId.equals(d.getCampaignId())).toList();
+        }
 
         Map<UUID, V2Creator> creatorById = creators.stream().collect(Collectors.toMap(V2Creator::getId, c -> c));
-        StringBuilder sb = new StringBuilder("Title,Creator,Platform,URL,Views,Likes,Comments,Saves,EngagementPct,Compliance,PublishedAt\n");
+        StringBuilder sb = new StringBuilder("\uFEFFTitle,Creator,Platform,URL,Views,Likes,Comments,Saves,EngagementPct,Compliance,PublishedAt\r\n");
         for (V2Deliverable d : delivs) {
             V2Creator c = creatorById.get(d.getCreatorId());
             sb.append(csvEsc(d.getTitle())).append(',')
@@ -1905,9 +1865,57 @@ public class V2WorkspaceService {
                     .append(d.getSavesCount() != null ? d.getSavesCount() : "").append(',')
                     .append(d.getEngagementRatePct() != null ? d.getEngagementRatePct() : "").append(',')
                     .append(csvEsc(d.getComplianceStatus())).append(',')
-                    .append(d.getPublishedAt() != null ? d.getPublishedAt() : "").append('\n');
+                    .append(d.getPublishedAt() != null ? d.getPublishedAt() : "").append("\r\n");
         }
         return sb.toString();
+    }
+
+    public String exportSharedReportCsv(UUID workspaceId, UUID reportId, Authentication auth) {
+        V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
+        V2SharedReport report = reportRepo.findById(reportId)
+                .filter(r -> workspaceId.equals(r.getWorkspaceId()))
+                .orElseThrow(() -> new IllegalArgumentException("Report not found."));
+        UUID categoryId = report.getOwningCategoryId();
+        if (!ctx.isOrgManager() && (categoryId == null || !ctx.assignedCategoryIds().contains(categoryId))) {
+            throw new AccessDeniedException("You do not have access to this report export.");
+        }
+
+        List<V2Deliverable> delivs;
+        if (report.getCampaignId() != null) {
+            V2Campaign campaign = campaignRepo.findById(report.getCampaignId())
+                    .filter(c -> workspaceId.equals(c.getWorkspaceId()))
+                    .orElseThrow(() -> new IllegalArgumentException("Report campaign not found."));
+            if (!access.canAccessCampaign(ctx, campaign, false)) {
+                throw new AccessDeniedException("You do not have access to this report campaign.");
+            }
+            delivs = deliverableRepo.findByCampaignIdOrderByCreatedAtDesc(campaign.getId()).stream()
+                    .filter(d -> workspaceId.equals(d.getWorkspaceId())).toList();
+        } else if (categoryId != null) {
+            delivs = deliverableRepo.findByWorkspaceIdAndOwningCategoryIdInOrderByCreatedAtDesc(workspaceId, List.of(categoryId));
+        } else {
+            delivs = deliverableRepo.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId);
+        }
+
+        Set<UUID> creatorIds = delivs.stream().map(V2Deliverable::getCreatorId).collect(Collectors.toSet());
+        Map<UUID, V2Creator> creatorById = creatorIds.isEmpty() ? Map.of()
+                : creatorRepo.findByIdIn(creatorIds).stream().collect(Collectors.toMap(V2Creator::getId, c -> c));
+        StringBuilder csv = new StringBuilder("\uFEFFTitle,Creator,Platform,URL,Views,Likes,Comments,Saves,EngagementPct,Compliance,PublishedAt\r\n");
+        for (V2Deliverable d : delivs) {
+            V2Creator creator = creatorById.get(d.getCreatorId());
+            Long saves = "IG_OAUTH_INSIGHTS".equalsIgnoreCase(d.getDataTier()) ? d.getSavesCount() : null;
+            csv.append(csvEsc(d.getTitle())).append(',')
+                    .append(csvEsc(creator == null ? "" : creator.getDisplayName())).append(',')
+                    .append(csvEsc(d.getPlatform())).append(',')
+                    .append(csvEsc(d.getCanonicalUrl())).append(',')
+                    .append(d.getViewsCount() == null ? "" : d.getViewsCount()).append(',')
+                    .append(d.getLikesCount() == null ? "" : d.getLikesCount()).append(',')
+                    .append(d.getCommentsCount() == null ? "" : d.getCommentsCount()).append(',')
+                    .append(saves == null ? "" : saves).append(',')
+                    .append(d.getEngagementRatePct() == null ? "" : d.getEngagementRatePct()).append(',')
+                    .append(csvEsc(d.getComplianceStatus())).append(',')
+                    .append(d.getPublishedAt() == null ? "" : d.getPublishedAt()).append("\r\n");
+        }
+        return csv.toString();
     }
 
     // =========================================================================
@@ -2191,7 +2199,10 @@ public class V2WorkspaceService {
     }
     private static String csvEsc(String v) {
         if (v == null) return "";
-        String cleaned = v.replace("\"", "\"\"");
-        return (cleaned.contains(",") || cleaned.contains("\n") || cleaned.contains("\"")) ? "\"" + cleaned + "\"" : cleaned;
+        String safe = v;
+        if (safe.matches("(?s)^[\\p{Cntrl}\\s]*[=+@\\-].*")) safe = "'" + safe;
+        String cleaned = safe.replace("\"", "\"\"");
+        return (cleaned.contains(",") || cleaned.contains("\n") || cleaned.contains("\r") || cleaned.contains("\""))
+                ? "\"" + cleaned + "\"" : cleaned;
     }
 }

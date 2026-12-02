@@ -1078,7 +1078,7 @@ interface SearchHit {
                         <button type="button" (click)="downloadCsv()"
                                 class="h-8 px-3 rounded-[8px] border km-border-med text-[13px] cursor-pointer km-row-btn inline-flex items-center gap-1.5">
                           <svg lucideDownload [size]="14" [strokeWidth]="1.7"></svg>
-                          <span>Download CSV</span>
+                          <span>Export workspace CSV</span>
                         </button>
                         <button type="button" (click)="openModal('create-report')"
                                 class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer transition-colors">
@@ -1100,6 +1100,12 @@ interface SearchHit {
                               </div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
+                              <button type="button" (click)="downloadReportCsv(rep.id, rep.title)"
+                                      [attr.aria-label]="'Export ' + rep.title + ' as CSV'"
+                                      class="h-8 px-2.5 rounded-[7px] border km-border-med text-[12.5px] cursor-pointer km-row-btn inline-flex items-center gap-1.5">
+                                <svg lucideDownload [size]="13" [strokeWidth]="1.7"></svg>
+                                <span>CSV</span>
+                              </button>
                               <button type="button" (click)="copyReportLink(rep.publicToken)"
                                       class="h-8 px-2.5 rounded-[7px] border km-border-med text-[12.5px] cursor-pointer km-row-btn inline-flex items-center gap-1.5">
                                 <svg lucideCopy [size]="13" [strokeWidth]="1.7"></svg>
@@ -3217,7 +3223,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     if (!wsId || !deliverable?.id) return;
     this.deleteDeliverableError.set('');
     this.busy.set(true);
-    this.api.deleteDeliverable(wsId, deliverable.id, deliverable.creatorId, deliverable.campaignId).subscribe({
+    this.api.deleteDeliverable(wsId, deliverable.id, deliverable.creatorId, deliverable.campaignId, deliverable.owningCategoryId).subscribe({
       next: () => {
         this.busy.set(false);
         this.activeModal.set(null);
@@ -3476,15 +3482,33 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
     if (!wsId) return;
     this.api.downloadCsv(wsId, campaignId).subscribe({
       next: blob => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'converge-report.csv';
-        a.click();
-        URL.revokeObjectURL(url);
+        this.saveCsvBlob(blob, 'converge-report.csv');
       },
       error: err => this.errorToast.set(this.errMsg(err, 'Could not download CSV.'))
     });
+  }
+
+  downloadReportCsv(reportId: string, title: string): void {
+    const wsId = this.bootstrap()?.workspace?.id;
+    if (!wsId) return;
+    this.api.downloadReportCsv(wsId, reportId).subscribe({
+      next: blob => {
+        const slug = (title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'report';
+        this.saveCsvBlob(blob, `converge-${slug}.csv`);
+      },
+      error: err => this.errorToast.set(this.errMsg(err, 'Could not download this report as CSV.'))
+    });
+  }
+
+  private saveCsvBlob(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async copyReportLink(token: string): Promise<void> {

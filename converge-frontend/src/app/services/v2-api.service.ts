@@ -518,13 +518,14 @@ export class V2ApiService {
     );
   }
 
-  deleteDeliverable(workspaceId: string, deliverableId: string, creatorId?: string, campaignId?: string | null): Observable<{ deleted: boolean }> {
+  deleteDeliverable(workspaceId: string, deliverableId: string, creatorId?: string, campaignId?: string | null, categoryId?: string): Observable<{ deleted: boolean }> {
     return this.http.delete<{ deleted: boolean }>(`${this.base}/workspaces/${workspaceId}/deliverables/${deliverableId}`).pipe(
       tap(() => {
         this.overviewCache.delete(workspaceId);
         this.deliverableCache.delete(`${workspaceId}:${deliverableId}`);
         if (creatorId) this.creatorCache.delete(`${workspaceId}:${creatorId}`);
         if (campaignId) this.campaignCache.delete(`${workspaceId}:${campaignId}`);
+        if (categoryId) this.categoryCache.delete(`${workspaceId}:${categoryId}`);
       })
     );
   }
@@ -587,6 +588,12 @@ export class V2ApiService {
     if (campaignId) params = params.set('campaignId', campaignId);
     return this.http.get(`${this.base}/workspaces/${workspaceId}/exports/csv`, {
       params,
+      responseType: 'blob'
+    });
+  }
+
+  downloadReportCsv(workspaceId: string, reportId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/workspaces/${workspaceId}/reports/${reportId}/export.csv`, {
       responseType: 'blob'
     });
   }

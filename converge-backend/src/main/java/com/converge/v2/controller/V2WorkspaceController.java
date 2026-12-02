@@ -294,4 +294,16 @@ public class V2WorkspaceController {
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(csv);
     }
+
+    @GetMapping("/workspaces/{workspaceId}/reports/{reportId}/export.csv")
+    public ResponseEntity<String> exportSharedReportCsv(
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID reportId,
+            Authentication auth) {
+        String csv = service.exportSharedReportCsv(workspaceId, reportId, auth);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"converge-report.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv);
+    }
 }
