@@ -27,6 +27,9 @@ public class User {
     private String avatarUrl;
     private boolean verified = true;
 
+    @Column(nullable = false)
+    private boolean adminMfaEnabled = false;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -46,6 +49,8 @@ public class User {
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public boolean isVerified() { return verified; }
     public void setVerified(boolean verified) { this.verified = verified; }
+    public boolean isAdminMfaEnabled() { return adminMfaEnabled; }
+    public void setAdminMfaEnabled(boolean enabled) { this.adminMfaEnabled = enabled; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }
