@@ -28,6 +28,9 @@ public class User {
     private boolean verified = true;
 
     @Column(nullable = false)
+    private int tokenVersion = 0;
+
+    @Column(nullable = false)
     private boolean adminMfaEnabled = false;
 
     @Column(nullable = false, updatable = false)
@@ -49,6 +52,8 @@ public class User {
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public boolean isVerified() { return verified; }
     public void setVerified(boolean verified) { this.verified = verified; }
+    public int getTokenVersion() { return tokenVersion; }
+    public void setTokenVersion(int tokenVersion) { this.tokenVersion = tokenVersion; }
     public boolean isAdminMfaEnabled() { return adminMfaEnabled; }
     public void setAdminMfaEnabled(boolean enabled) { this.adminMfaEnabled = enabled; }
     public Instant getCreatedAt() { return createdAt; }

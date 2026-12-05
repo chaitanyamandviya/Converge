@@ -77,6 +77,7 @@ public class DataSeeder implements CommandLineRunner {
         admin.setPasswordHash(passwordHash);
         admin.setRole("SYSTEM_ADMIN");
         admin.setVerified(true);
+        admin.setTokenVersion(0);
         admin.setAdminMfaEnabled(false);
         userRepository.save(admin);
     }
