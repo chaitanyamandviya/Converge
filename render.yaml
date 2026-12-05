@@ -3,6 +3,7 @@
 # The existing production service is not managed or changed by this file.
 databases:
   - name: converge-staging-db
+    region: singapore
     databaseName: converge_staging
     user: converge_staging
     plan: free
@@ -12,6 +13,7 @@ services:
   - type: web
     name: converge-staging-api
     runtime: docker
+    region: singapore
     rootDir: converge-backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
