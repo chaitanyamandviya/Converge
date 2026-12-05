@@ -28,6 +28,10 @@ services:
         fromDatabase:
           name: converge-staging-db
           property: connectionString
+      - key: DATABASE_URL
+        fromDatabase:
+          name: converge-staging-db
+          property: connectionString
       - key: DATABASE_USERNAME
         fromDatabase:
           name: converge-staging-db
