@@ -11,13 +11,14 @@ if (!existsSync(configPath)) {
 }
 
 const productionApiUrl = 'https://converge-lcl5.onrender.com/api';
+const stagingApiUrl = 'https://converge-staging-api-kag6.onrender.com/api';
 const productionSiteUrl = 'https://converge-etp.pages.dev';
 const stagingBranch = process.env.CONVERGE_STAGING_BRANCH || 'codex/converge-staging';
 const stagingBranchAlias = stagingBranch.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 const isStaging = process.env.CF_PAGES_BRANCH === stagingBranch;
 
 const apiUrl = (process.env.CONVERGE_API_URL || (isStaging
-  ? 'https://converge-staging-api.onrender.com/api'
+  ? stagingApiUrl
   : productionApiUrl)).trim().replace(/\/+$/, '');
 const siteUrl = (process.env.CONVERGE_SITE_URL || (isStaging
   ? `https://${stagingBranchAlias}.converge-etp.pages.dev`
