@@ -50,6 +50,10 @@ public class DataSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        if (isStagingProfile()) {
+            log.info("Skipping System Admin bootstrap in staging; accounts are created through normal onboarding.");
+            return;
+        }
         if (adminEmail == null || adminEmail.isBlank() || userRepository.existsByEmailIgnoreCase(adminEmail)) {
             return;
         }
@@ -78,6 +82,14 @@ public class DataSeeder implements CommandLineRunner {
         admin.setRole("SYSTEM_ADMIN");
         admin.setVerified(true);
         userRepository.save(admin);
+    }
+
+    private boolean isStagingProfile() {
+        if (env == null) return false;
+        for (String profile : env.getActiveProfiles()) {
+            if ("staging".equalsIgnoreCase(profile)) return true;
+        }
+        return false;
     }
 
     private static boolean isBcryptHash(String hash) {
