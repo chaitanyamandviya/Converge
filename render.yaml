@@ -1,4 +1,5 @@
-# This Blueprint intentionally creates only the isolated staging API.
+# This Blueprint provisions only the isolated staging API and database.
+# Free Render Postgres expires after 30 days; keep staging data disposable.
 # The existing production service is not managed or changed by this file.
 databases:
   - name: converge-staging-db
