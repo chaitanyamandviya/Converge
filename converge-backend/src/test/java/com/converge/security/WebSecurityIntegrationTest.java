@@ -10,7 +10,7 @@ import com.converge.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,7 +46,7 @@ class WebSecurityIntegrationTest {
     @Autowired private AgencyRepository agencyRepository;
     @Autowired private CreatorRepository creatorRepository;
     @Autowired private PasswordEncoder passwordEncoder;
-    @Autowired private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    @Autowired private tools.jackson.databind.ObjectMapper objectMapper;
     @Autowired private com.converge.repository.CampaignRepository campaignRepository;
     @Autowired private com.converge.repository.CampaignCreatorRepository campaignCreatorRepository;
     @Autowired private com.converge.repository.ReelDeliverableRepository reelRepository;

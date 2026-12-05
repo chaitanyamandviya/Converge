@@ -1,5 +1,5 @@
-# Multi-stage Docker build for Converge Spring Boot Backend (Java 21)
-FROM eclipse-temurin:21-jdk AS builder
+# Multi-stage Docker build for Converge Spring Boot Backend (Java 25)
+FROM eclipse-temurin:25-jdk AS builder
 WORKDIR /app
 
 COPY .mvn/ .mvn/
@@ -10,7 +10,7 @@ RUN ./mvnw dependency:go-offline -B
 COPY src/ src/
 RUN ./mvnw clean verify -B
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 
 RUN groupadd -r converge && useradd -r -g converge converge && chown -R converge:converge /app
