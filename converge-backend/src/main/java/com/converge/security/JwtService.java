@@ -82,7 +82,8 @@ public class JwtService {
                         "uid", user.getId().toString(),
                         "role", user.getRole(),
                         "name", user.getName(),
-                        "verified", user.isVerified()
+                        "verified", user.isVerified(),
+                        "ver", user.getTokenVersion()
                 ))
                 .issuedAt(now)
                 .expiration(exp)

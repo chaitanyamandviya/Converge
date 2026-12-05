@@ -152,6 +152,7 @@ public class CollaborationService {
             link.setRoleBadge(roleBadge.isEmpty() ? "Partner Agency" : roleBadge);
             link.setScopeDescription(scopeDesc);
             link.setInviteToken(AuthService.sha256Hex(rawToken));
+            link.setInviteExpiresAt(Instant.now().plusSeconds(7L * 24 * 60 * 60));
             BrandAgencyLink saved = linkRepository.save(link);
 
             brandService.recordAudit(wsId, targetAgency != null ? targetAgency.getId() : null,
@@ -200,6 +201,7 @@ public class CollaborationService {
             link.setRoleBadge(roleBadge.isEmpty() ? agency.getRoleBadge() : roleBadge);
             link.setScopeDescription(scopeDesc);
             link.setInviteToken(AuthService.sha256Hex(rawToken));
+            link.setInviteExpiresAt(Instant.now().plusSeconds(7L * 24 * 60 * 60));
             BrandAgencyLink saved = linkRepository.save(link);
 
             brandService.recordAudit(targetBrand != null ? targetBrand.getId() : null, wsId,
@@ -222,6 +224,9 @@ public class CollaborationService {
                 .orElseThrow(() -> new IllegalArgumentException("Partner invitation not found."));
         if (!"PENDING".equalsIgnoreCase(link.getStatus())) {
             throw new IllegalArgumentException("This invitation is no longer pending.");
+        }
+        if (link.getInviteExpiresAt() != null && !link.getInviteExpiresAt().isAfter(Instant.now())) {
+            throw new IllegalArgumentException("This invitation has expired. Ask the workspace owner to send a new one.");
         }
 
         // Only the recipient side can accept

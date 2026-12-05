@@ -44,6 +44,8 @@ public class BrandService {
     private final CampaignRepository campaignRepository;
     private final CampaignCreatorRepository campaignCreatorRepository;
     @Autowired(required = false)
+    private CreatorTokenVault creatorTokenVault;
+    @Autowired(required = false)
     private BrandAgencyLinkRepository brandAgencyLinkRepository;
     @Autowired(required = false)
     private CampaignShareRepository campaignShareRepository;
@@ -59,6 +61,10 @@ public class BrandService {
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicBoolean scheduledSyncRunning =
             new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    private String readCreatorToken(Creator creator) {
+        return creatorTokenVault != null ? creatorTokenVault.read(creator) : creator.getIgAccessToken();
+    }
     @Value("${app.instagram.auto-sync.enabled:true}")
     private boolean autoSyncEnabled = true;
 
@@ -1895,7 +1901,7 @@ public class BrandService {
             return List.of();
         }
         try {
-            String token = creator.isIgConnected() ? creator.getIgAccessToken() : null;
+            String token = creator.isIgConnected() ? readCreatorToken(creator) : null;
             int targetLimit = creator.getMediaCount() > 50 ? 100 : 50;
             return instagramGraphService.fetchRecentMedia(creator.getHandle(), targetLimit, token);
         } catch (Exception ex) {
@@ -2136,7 +2142,8 @@ public class BrandService {
         }
 
         creator.setIgConnected(true);
-        creator.setIgAccessToken((String) oauthProfile.get("accessToken"));
+        if (creatorTokenVault != null) creatorTokenVault.write(creator, (String) oauthProfile.get("accessToken"));
+        else creator.setIgAccessToken((String) oauthProfile.get("accessToken"));
         creator.setIgTokenExpiresAt((Instant) oauthProfile.get("expiresAt"));
         if (!incomingIgUserId.isEmpty()) creator.setIgUserId(incomingIgUserId);
         if (oauthProfile.get("accountType") != null) creator.setAccountType(String.valueOf(oauthProfile.get("accountType")));

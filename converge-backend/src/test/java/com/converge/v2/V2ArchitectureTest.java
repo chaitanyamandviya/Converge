@@ -453,6 +453,65 @@ class V2ArchitectureTest {
     }
 
     @Test
+    void publicReportsRejectMissingScopeAndLegacyUnscopedLinksCannotExposeWorkspaceData() throws Exception {
+        String ownerToken = createUserToken("Scope Owner", "scope-owner@brand.test", "BRAND_MANAGER");
+        MvcResult createdWorkspace = mockMvc.perform(post("/api/v2/workspaces")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Scoped Workspace", "type", "BRAND"))))
+                .andExpect(status().isOk()).andReturn();
+        String workspaceId = objectMapper.readTree(createdWorkspace.getResponse().getContentAsString())
+                .path("workspace").path("id").asText();
+
+        mockMvc.perform(post("/api/v2/workspaces/" + workspaceId + "/reports")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("title", "Unscoped report"))))
+                .andExpect(status().isBadRequest());
+
+        String categoryId = objectMapper.readTree(mockMvc.perform(post("/api/v2/workspaces/" + workspaceId + "/categories")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Report scope category"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("id").asText();
+        String campaignId = objectMapper.readTree(mockMvc.perform(post("/api/v2/workspaces/" + workspaceId + "/campaigns")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Report scope campaign", "categoryId", categoryId))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("campaign").path("id").asText();
+        mockMvc.perform(post("/api/v2/workspaces/" + workspaceId + "/reports")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Ambiguous report scope",
+                                "categoryIds", List.of(categoryId),
+                                "campaignId", campaignId
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        com.converge.v2.entity.V2SharedReport legacy = new com.converge.v2.entity.V2SharedReport();
+        legacy.setWorkspaceId(UUID.fromString(workspaceId));
+        legacy.setPublicToken("legacy-unscoped-" + UUID.randomUUID());
+        legacy.setTitle("Legacy unscoped report");
+        legacy.setExpiresAt(java.time.Instant.now().plusSeconds(3600));
+        legacy = reportRepo.save(legacy);
+        mockMvc.perform(get("/api/v2/public/reports/" + legacy.getPublicToken()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v2/workspaces/" + workspaceId + "/reports/" + legacy.getId() + "/export.csv")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest());
+
+        com.converge.v2.entity.V2SharedReport expired = new com.converge.v2.entity.V2SharedReport();
+        expired.setWorkspaceId(UUID.fromString(workspaceId));
+        expired.setPublicToken("expired-report-" + UUID.randomUUID());
+        expired.setTitle("Expired report");
+        expired.setExpiresAt(java.time.Instant.now().minusSeconds(1));
+        reportRepo.save(expired);
+        mockMvc.perform(get("/api/v2/public/reports/" + expired.getPublicToken()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void youtubeParsersAndAesTokenCryptoRoundTrip() {
         assertEquals("dQw4w9WgXcQ", ytAdapter.parseUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ").externalId());
         assertEquals("YT_SHORT", ytAdapter.parseUrl("https://youtube.com/shorts/dQw4w9WgXcQ?feature=share").contentType());

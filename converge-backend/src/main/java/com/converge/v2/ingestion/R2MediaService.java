@@ -14,6 +14,9 @@ import org.springframework.web.client.RestClient;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
+import java.net.InetAddress;
+import java.io.InputStream;
+import javax.net.ssl.HttpsURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -66,16 +69,32 @@ public class R2MediaService {
         }
         try {
             URI src = URI.create(sourceUrl.trim());
-            if (!"https".equalsIgnoreCase(src.getScheme())) return sourceUrl;
-
-            ResponseEntity<byte[]> resp = restClient.get().uri(src).retrieve().toEntity(byte[].class);
-            byte[] body = resp.getBody();
-            if (body == null || body.length == 0 || body.length > MAX_BYTES) return sourceUrl;
-
-            MediaType ct = resp.getHeaders().getContentType();
-            String contentType = (ct != null && ct.getType().equalsIgnoreCase("image"))
-                    ? ct.getType() + "/" + ct.getSubtype()
-                    : "image/jpeg";
+            validateSource(src);
+            HttpsURLConnection connection = (HttpsURLConnection) src.toURL().openConnection();
+            connection.setConnectTimeout(5_000);
+            connection.setReadTimeout(10_000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/gif");
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                connection.disconnect();
+                return sourceUrl;
+            }
+            long contentLength = connection.getContentLengthLong();
+            if (contentLength > MAX_BYTES) {
+                connection.disconnect();
+                return sourceUrl;
+            }
+            byte[] body;
+            try (InputStream stream = connection.getInputStream()) {
+                body = stream.readNBytes(MAX_BYTES + 1);
+            } finally {
+                connection.disconnect();
+            }
+            if (body.length == 0 || body.length > MAX_BYTES) return sourceUrl;
+            String contentType = detectImageType(body);
+            if (contentType == null) return sourceUrl;
 
             putObjectSigV4(objectKey, body, contentType);
             if (!props.getPublicBaseUrl().isBlank()) {
@@ -86,9 +105,61 @@ public class R2MediaService {
             if (objectKey != null && !objectKey.isBlank()) mirroredObjects.put(objectKey, sourceUrl);
             return sourceUrl;
         } catch (Exception ex) {
-            log.debug("R2 media mirror skipped for {}: {}", objectKey, ex.getMessage());
+            // Provider URLs can contain signed query data. Never include them in exception logs.
+            log.debug("R2 media mirror skipped for object {}", objectKey);
             return sourceUrl;
         }
+    }
+
+    static boolean isAllowedProviderHost(String host) {
+        if (host == null || host.isBlank() || host.endsWith(".")) return false;
+        String clean = host.toLowerCase(Locale.ROOT);
+        return isDomainOrSubdomain(clean, "cdninstagram.com")
+                || isDomainOrSubdomain(clean, "fbcdn.net")
+                || isDomainOrSubdomain(clean, "instagram.com")
+                || isDomainOrSubdomain(clean, "ytimg.com")
+                || isDomainOrSubdomain(clean, "googleusercontent.com");
+    }
+
+    private static boolean isDomainOrSubdomain(String host, String domain) {
+        return host.equals(domain) || host.endsWith("." + domain);
+    }
+
+    private static void validateSource(URI uri) throws Exception {
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
+                || uri.getFragment() != null || (uri.getPort() != -1 && uri.getPort() != 443)
+                || !isAllowedProviderHost(uri.getHost())) {
+            throw new IllegalArgumentException("Untrusted remote image URL.");
+        }
+        for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
+            if (!isPublicAddress(address)) throw new IllegalArgumentException("Remote image host resolves to a private address.");
+        }
+    }
+
+    static boolean isPublicAddress(InetAddress address) {
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
+                || address.isSiteLocalAddress() || address.isMulticastAddress()) return false;
+        byte[] b = address.getAddress();
+        if (b.length == 16) {
+            int first = b[0] & 0xff;
+            int second = b[1] & 0xff;
+            return !(first == 0xfc || first == 0xfd || (first == 0xfe && (second & 0xc0) == 0x80));
+        }
+        int a = b[0] & 0xff, second = b[1] & 0xff, third = b[2] & 0xff;
+        return a != 0 && a != 100 && a < 224
+                && !(a == 100 && second >= 64 && second <= 127)
+                && !(a == 192 && (second == 0 || second == 168))
+                && !(a == 198 && (second == 18 || second == 19 || second == 51))
+                && !(a == 203 && second == 0 && third == 113);
+    }
+
+    private static String detectImageType(byte[] b) {
+        if (b.length >= 8 && (b[0] & 0xff) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+        if (b.length >= 3 && (b[0] & 0xff) == 0xff && (b[1] & 0xff) == 0xd8 && (b[2] & 0xff) == 0xff) return "image/jpeg";
+        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "image/webp";
+        if (b.length >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return "image/gif";
+        return null;
     }
 
     private void putObjectSigV4(String objectKey, byte[] payload, String contentType) throws Exception {

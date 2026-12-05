@@ -60,6 +60,8 @@ public class InstagramGraphService {
     private static final int MAX_CACHE_ENTRIES = 500;
 
     private final InstagramProperties properties;
+    @Autowired(required = false)
+    private CreatorTokenVault creatorTokenVault;
     private final RestClient restClient;
     private final TtlCache<Map<String, Object>> profileCache = new TtlCache<>(PROFILE_CACHE_TTL, MAX_CACHE_ENTRIES);
     private final TtlCache<MediaPageResult> mediaPageCache = new TtlCache<>(MEDIA_CACHE_TTL, MAX_CACHE_ENTRIES);
@@ -86,6 +88,10 @@ public class InstagramGraphService {
     public InstagramGraphService(InstagramProperties properties, RestClient restClient) {
         this.properties = properties;
         this.restClient = restClient;
+    }
+
+    private String readCreatorToken(Creator creator) {
+        return creatorTokenVault != null ? creatorTokenVault.read(creator) : creator.getIgAccessToken();
     }
 
     public boolean isTokenConfigured() {
@@ -593,20 +599,20 @@ public class InstagramGraphService {
         if (creator == null) return false;
         boolean updated = false;
 
-        if (creator.isIgConnected() && creator.getIgAccessToken() != null && !creator.getIgAccessToken().isBlank()) {
+        if (creator.isIgConnected() && readCreatorToken(creator) != null) {
             try {
                 Map<String, Object> me = executeGraphGet(
                         properties.getGraphBaseUrl(),
                         "/me",
                         Map.of("fields", "user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count"),
-                        creator.getIgAccessToken(),
+                        readCreatorToken(creator),
                         creator.getHandle()
                 );
                 applyProfileFieldsToCreator(creator, me);
                 fetchAndApplyOAuthAccountInsights(creator);
                 updated = true;
             } catch (Exception ex) {
-                log.warn("Creator OAuth /me refresh failed for {}: {}", creator.getHandle(), ex.getMessage());
+                log.warn("Creator OAuth /me refresh failed for {} ({})", creator.getHandle(), ex.getClass().getSimpleName());
             }
         }
 
@@ -627,7 +633,7 @@ public class InstagramGraphService {
                 }
                 updated = true;
             } catch (Exception ex) {
-                log.warn("Instagram business_discovery profile lookup skipped for {}: {}", creator.getHandle(), ex.getMessage());
+                log.warn("Instagram business_discovery profile lookup skipped for {} ({})", creator.getHandle(), ex.getClass().getSimpleName());
             }
         }
 
@@ -649,30 +655,30 @@ public class InstagramGraphService {
         }
 
         // Path A: Connected Creator OAuth Token (supports private Reels insights: views, reach, saved, shares)
-        if (creator != null && creator.isIgConnected() && creator.getIgAccessToken() != null && !creator.getIgAccessToken().isBlank()) {
+        if (creator != null && creator.isIgConnected() && readCreatorToken(creator) != null) {
             try {
                 String mediaId = reel.getIgMediaId();
                 if (mediaId != null && GRAPH_ID_PATTERN.matcher(mediaId).matches()) {
                     try {
-                        Map<String, Object> insights = fetchMediaInsights(mediaId, creator.getIgAccessToken(), properties.getGraphBaseUrl());
+                        Map<String, Object> insights = fetchMediaInsights(mediaId, readCreatorToken(creator), properties.getGraphBaseUrl());
                         applyReelMetrics(reel, insights, creator.getFollowersCount(), "META_GRAPH_INSIGHTS");
                         return;
                     } catch (Exception directEx) {
-                        log.debug("Direct OAuth media ID insights lookup fallback for {}: {}", mediaId, directEx.getMessage());
+                        log.debug("Direct OAuth media ID insights lookup fallback for {} ({})", mediaId, directEx.getClass().getSimpleName());
                     }
                 }
-                List<Map<String, Object>> ownMedia = fetchRecentMedia(creator.getHandle(), 50, creator.getIgAccessToken());
+                List<Map<String, Object>> ownMedia = fetchRecentMedia(creator.getHandle(), 50, readCreatorToken(creator));
                 Optional<Map<String, Object>> match = ownMedia.stream()
                         .filter(m -> matchesShortcode(m, shortcode))
                         .findFirst();
                 if (match.isPresent()) {
                     String resolvedMediaId = asString(match.get().get("id"));
-                    Map<String, Object> insights = fetchMediaInsights(resolvedMediaId, creator.getIgAccessToken(), properties.getGraphBaseUrl());
+                    Map<String, Object> insights = fetchMediaInsights(resolvedMediaId, readCreatorToken(creator), properties.getGraphBaseUrl());
                     applyReelMetrics(reel, insights, creator.getFollowersCount(), "META_GRAPH_INSIGHTS");
                     return;
                 }
             } catch (Exception ex) {
-                log.warn("Creator OAuth media sync failed for {}: {}", creator.getHandle(), ex.getMessage());
+                log.warn("Creator OAuth media sync failed for {} ({})", creator.getHandle(), ex.getClass().getSimpleName());
             }
         }
 
@@ -688,7 +694,7 @@ public class InstagramGraphService {
                         applyReelMetrics(reel, insights, creator.getFollowersCount(), "META_GRAPH_INSIGHTS");
                         return;
                     } catch (Exception directEx) {
-                        log.debug("Direct owned business media ID lookup fallback for {}: {}", mediaId, directEx.getMessage());
+                        log.debug("Direct owned business media ID lookup fallback for {} ({})", mediaId, directEx.getClass().getSimpleName());
                     }
                 }
                 List<Map<String, Object>> ownMedia = fetchRecentMedia(creator.getHandle(), 50, null);
@@ -702,7 +708,7 @@ public class InstagramGraphService {
                     return;
                 }
             } catch (Exception ex) {
-                log.warn("Owned IG business media insights fallback for {}: {}", creator.getHandle(), ex.getMessage());
+                log.warn("Owned IG business media insights fallback for {} ({})", creator.getHandle(), ex.getClass().getSimpleName());
             }
         }
 
@@ -744,7 +750,7 @@ public class InstagramGraphService {
                 reel.setMetricsSource("NOT_FOUND_ON_IG");
             }
         } catch (Exception ex) {
-            log.warn("Business Discovery reel sync error for {}: {}", shortcode, ex.getMessage());
+            log.warn("Business Discovery reel sync error for {} ({})", shortcode, ex.getClass().getSimpleName());
             if (!"VERIFIED".equals(reel.getStatus())) {
                 reel.setStatus("PENDING_META_SYNC");
                 reel.setMetricsSource("META_API_ERROR");
@@ -1009,7 +1015,7 @@ public class InstagramGraphService {
                     if (!parsed.isEmpty()) return parsed;
                 }
             } catch (Exception ex) {
-                log.debug("Meta insights call ({}) fallback for {}: {}", metrics, igMediaId, ex.getMessage());
+                log.debug("Meta insights call ({}) fallback for {} ({})", metrics, igMediaId, ex.getClass().getSimpleName());
                 if (ex.getMessage() != null && ex.getMessage().contains("rate limit")) {
                     break;
                 }
@@ -1025,14 +1031,15 @@ public class InstagramGraphService {
         }
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + path);
         params.forEach(builder::queryParam);
-        builder.queryParam("access_token", accessToken);
         String proof = computeAppSecretProof(accessToken);
         if (proof != null) {
             builder.queryParam("appsecret_proof", proof);
         }
         URI uri = builder.build().encode().toUri();
         try {
-            Map<String, Object> body = restClient.get().uri(uri).retrieve().body(Map.class);
+            Map<String, Object> body = restClient.get().uri(uri)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .retrieve().body(Map.class);
             return body != null ? body : Map.of();
         } catch (RestClientResponseException ex) {
             String errBody = ex.getResponseBodyAsString();
@@ -1385,7 +1392,7 @@ public class InstagramGraphService {
 
     @SuppressWarnings("unchecked")
     private void fetchAndApplyOAuthAccountInsights(Creator creator) {
-        fetchAndApplyAccountInsights(creator, "/me", properties.getGraphBaseUrl(), creator.getIgAccessToken(), true);
+        fetchAndApplyAccountInsights(creator, "/me", properties.getGraphBaseUrl(), readCreatorToken(creator), true);
     }
 
     @SuppressWarnings("unchecked")
@@ -1418,7 +1425,7 @@ public class InstagramGraphService {
                     break;
                 }
             } catch (Exception ex) {
-                log.debug("Account /insights fallback for {}: {}", creator.getHandle(), ex.getMessage());
+                log.debug("Account /insights fallback for {} ({})", creator.getHandle(), ex.getClass().getSimpleName());
             }
         }
 
@@ -1519,7 +1526,7 @@ public class InstagramGraphService {
                     .reduce((a, b) -> a + ", " + b)
                     .orElse("");
         } catch (Exception ex) {
-            log.debug("Follower demographics ({}) unavailable: {}", breakdown, ex.getMessage());
+            log.debug("Follower demographics ({}) unavailable ({})", breakdown, ex.getClass().getSimpleName());
             return "";
         }
     }
@@ -1549,7 +1556,7 @@ public class InstagramGraphService {
                 }
             }
         } catch (Exception ex) {
-            log.debug("Creator Discovery API lookup unavailable for {}: {}", username, ex.getMessage());
+            log.debug("Creator Discovery API lookup unavailable for {} ({})", username, ex.getClass().getSimpleName());
         }
         return Map.of();
     }
@@ -1631,7 +1638,7 @@ public class InstagramGraphService {
                 }
             }
         } catch (Exception ex) {
-            log.debug("Partnership Ads hook_rate lookup skipped for {}: {}", creator.getHandle(), ex.getMessage());
+            log.debug("Partnership Ads hook_rate lookup skipped for {} ({})", creator.getHandle(), ex.getClass().getSimpleName());
         }
     }
 

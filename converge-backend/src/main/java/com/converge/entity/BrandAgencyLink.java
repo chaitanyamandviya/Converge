@@ -33,6 +33,8 @@ public class BrandAgencyLink {
 
     private String inviteToken;
 
+    private Instant inviteExpiresAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -61,6 +63,8 @@ public class BrandAgencyLink {
     public void setScopeDescription(String scopeDescription) { this.scopeDescription = scopeDescription; }
     public String getInviteToken() { return inviteToken; }
     public void setInviteToken(String inviteToken) { this.inviteToken = inviteToken; }
+    public Instant getInviteExpiresAt() { return inviteExpiresAt; }
+    public void setInviteExpiresAt(Instant inviteExpiresAt) { this.inviteExpiresAt = inviteExpiresAt; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getRespondedAt() { return respondedAt; }

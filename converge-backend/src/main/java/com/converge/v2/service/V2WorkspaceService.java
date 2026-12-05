@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -756,6 +757,10 @@ public class V2WorkspaceService {
 
         int limit = Math.max(1, Math.min(requestedLimit, 100));
         List<Map<String, Object>> fetched;
+        int estimatedRequests = 1 + (int) Math.ceil(limit / 50.0);
+        if (!syncWorker.reserveProviderDailyBudget(workspaceId, platform, estimatedRequests)) {
+            throw new IllegalStateException("This workspace reached its daily " + platform + " data budget. Try again after the daily reset.");
+        }
         if ("INSTAGRAM".equals(platform)) {
             fetched = instagramGraphService.fetchRecentMedia(account.getHandle(), limit, null);
         } else {
@@ -880,6 +885,9 @@ public class V2WorkspaceService {
                 }
                 if (!handle.matches("(?i)[a-z0-9._]{1,30}")) {
                     throw new IllegalArgumentException("Enter a valid Instagram handle.");
+                }
+                if (!syncWorker.reserveProviderDailyBudget(workspaceId, "INSTAGRAM", 2)) {
+                    throw new IllegalStateException("This workspace reached its daily Instagram data budget. Try again after the daily reset.");
                 }
                 Map<String, Object> profile = instagramGraphService.fetchCreatorProfile(handle);
                 Map<String, Object> media = instagramGraphService.inspectPublicReel(parsed.canonicalUrl(), handle);
@@ -1098,12 +1106,12 @@ public class V2WorkspaceService {
         // Verify any supplied platform accounts before saving them on the creator.
         String igHandle = str(payload.get("instagramHandle"));
         if (!igHandle.isEmpty()) {
-            Map<String, Object> verified = verifySocialAccount("INSTAGRAM", igHandle);
+            Map<String, Object> verified = verifySocialAccount(workspaceId, "INSTAGRAM", igHandle);
             attachSocialAccountInternal(creator, "INSTAGRAM", str(verified.get("handle")));
         }
         String ytHandle = str(payload.get("youtubeHandle"));
         if (!ytHandle.isEmpty()) {
-            Map<String, Object> verified = verifySocialAccount("YOUTUBE", ytHandle);
+            Map<String, Object> verified = verifySocialAccount(workspaceId, "YOUTUBE", ytHandle);
             attachSocialAccountInternal(creator, "YOUTUBE", str(verified.get("handle")));
         }
         return getCreatorDetail(workspaceId, creator.getId(), auth);
@@ -1162,7 +1170,7 @@ public class V2WorkspaceService {
             throw new IllegalArgumentException("Supported platforms are INSTAGRAM and YOUTUBE.");
         }
         String handle = str(payload.get("handle"));
-        Map<String, Object> verified = verifySocialAccount(platform, handle);
+        Map<String, Object> verified = verifySocialAccount(workspaceId, platform, handle);
         V2CreatorSocialAccount account = attachSocialAccountInternal(creator, platform, str(verified.get("handle")));
         account.setExternalAccountId(str(verified.get("channelId")));
         Object subscribers = verified.get("subscriberCount");
@@ -1191,11 +1199,14 @@ public class V2WorkspaceService {
         return account;
     }
 
-    private Map<String, Object> verifySocialAccount(String platform, String rawHandle) {
+    private Map<String, Object> verifySocialAccount(UUID workspaceId, String platform, String rawHandle) {
         if (!"INSTAGRAM".equals(platform) && !"YOUTUBE".equals(platform)) {
             throw new IllegalArgumentException("Supported platforms are Instagram and YouTube.");
         }
         String handle = normalizeSocialHandle(platform, rawHandle);
+        if (!syncWorker.reserveProviderDailyBudget(workspaceId, platform, 1)) {
+            throw new IllegalStateException("This workspace reached its daily " + platform + " data budget. Try again after the daily reset.");
+        }
         if ("YOUTUBE".equals(platform)) return ytAdapter.validateChannelHandle(handle);
 
         Map<String, Object> profile = instagramGraphService.fetchCreatorProfile(handle);
@@ -1428,7 +1439,6 @@ public class V2WorkspaceService {
                 }
             }
         }
-
         // Optional private creator fee / client bill (strictly bound to caller's ownerWorkspaceId!)
         Double creatorFee = parseNullableDouble(payload.get("creatorFee"));
         Double clientBill = parseNullableDouble(payload.get("clientBillAmount"));
@@ -1748,7 +1758,27 @@ public class V2WorkspaceService {
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         String title = str(payload.get("title"));
         if (title.isEmpty()) title = ctx.workspace().getName() + " Report";
+        if (title.length() > 180) throw new IllegalArgumentException("Report title must be 180 characters or fewer.");
+        Set<UUID> requestedCategoryIds = parseUuidSet(payload.get("categoryIds"));
         UUID campaignId = parseUuid(payload.get("campaignId"));
+        if (campaignId != null && !requestedCategoryIds.isEmpty()) {
+            throw new IllegalArgumentException("Choose either a campaign or categories for this report, not both.");
+        }
+        if (campaignId == null && ctx.isCategoryManager()) {
+            if (ctx.assignedCategoryIds().isEmpty()) {
+                throw new AccessDeniedException("Assign at least one active category before creating a public report.");
+            }
+            if (requestedCategoryIds.isEmpty()) requestedCategoryIds.addAll(ctx.assignedCategoryIds());
+            if (!ctx.assignedCategoryIds().containsAll(requestedCategoryIds)) {
+                throw new AccessDeniedException("A public report can include only your assigned categories.");
+            }
+        } else if (!requestedCategoryIds.isEmpty()) {
+            Set<UUID> activeWorkspaceCategories = categoryRepo.findByWorkspaceIdAndStatusOrderByNameAsc(workspaceId, "ACTIVE")
+                    .stream().map(V2Category::getId).collect(Collectors.toSet());
+            if (!activeWorkspaceCategories.containsAll(requestedCategoryIds)) {
+                throw new IllegalArgumentException("Choose active categories from this workspace only.");
+            }
+        }
         if (campaignId != null) {
             V2Campaign campaign = campaignRepo.findById(campaignId)
                     .filter(c -> workspaceId.equals(c.getWorkspaceId()))
@@ -1756,17 +1786,27 @@ public class V2WorkspaceService {
             if (!access.canAccessCampaign(ctx, campaign, false)) {
                 throw new AccessDeniedException("You do not have access to create a report for this campaign.");
             }
+            if (campaign.getOwningCategoryId() != null && categoryRepo.findById(campaign.getOwningCategoryId())
+                    .filter(category -> workspaceId.equals(category.getWorkspaceId())
+                            && "ACTIVE".equalsIgnoreCase(category.getStatus())).isEmpty()) {
+                throw new IllegalArgumentException("A report cannot include a campaign from an archived category.");
+            }
+        }
+        if (requestedCategoryIds.isEmpty() && campaignId == null) {
+            throw new IllegalArgumentException("Choose at least one active category or a campaign for this report.");
         }
 
         V2SharedReport rpt = new V2SharedReport();
         rpt.setWorkspaceId(workspaceId);
-        rpt.setOwningCategoryId(ctx.isCategoryManager() && !ctx.assignedCategoryIds().isEmpty()
-                ? ctx.assignedCategoryIds().iterator().next() : null);
+        rpt.setOwningCategoryId(requestedCategoryIds.size() == 1
+                ? requestedCategoryIds.iterator().next() : null);
         rpt.setPublicToken(generateToken(24));
         rpt.setTitle(title);
         rpt.setCampaignId(campaignId);
-        rpt.setCategoryIdsCsv(str(payload.get("categoryIds")));
-        rpt.setIncludeBudget(Boolean.TRUE.equals(payload.get("includeBudget")));
+        rpt.setCategoryIdsCsv(requestedCategoryIds.stream().map(UUID::toString).sorted().collect(Collectors.joining(",")));
+        // Public links never disclose private financial data.
+        rpt.setIncludeBudget(false);
+        rpt.setExpiresAt(Instant.now().plus(Duration.ofDays(30)));
         rpt.setCreatedBy(ctx.user().getId());
         return reportRepo.save(rpt);
     }
@@ -1776,30 +1816,61 @@ public class V2WorkspaceService {
         if (ctx.isOrgManager()) {
             return reportRepo.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId);
         }
-        return ctx.assignedCategoryIds().isEmpty()
-                ? List.of()
-                : reportRepo.findByWorkspaceIdAndOwningCategoryIdInOrderByCreatedAtDesc(workspaceId, new ArrayList<>(ctx.assignedCategoryIds()));
+        if (ctx.assignedCategoryIds().isEmpty()) return List.of();
+        return reportRepo.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
+                .filter(report -> {
+                    Set<UUID> scope = parseUuidSet(report.getCategoryIdsCsv());
+                    if (scope.isEmpty() && report.getOwningCategoryId() != null) scope.add(report.getOwningCategoryId());
+                    return !scope.isEmpty() && ctx.assignedCategoryIds().containsAll(scope);
+                }).toList();
     }
 
     @Transactional
     public Map<String, Object> getPublicReport(String token) {
         V2SharedReport rpt = reportRepo.findByPublicToken(token)
                 .orElseThrow(() -> new IllegalArgumentException("Report link is invalid or has expired."));
-        if (rpt.getRevokedAt() != null || (rpt.getExpiresAt() != null && rpt.getExpiresAt().isBefore(Instant.now()))) {
+        if (rpt.getRevokedAt() != null || (rpt.getExpiresAt() != null && !rpt.getExpiresAt().isAfter(Instant.now()))) {
             throw new IllegalArgumentException("This report link is no longer active.");
         }
-        rpt.setViewCount(rpt.getViewCount() + 1);
-        reportRepo.save(rpt);
-
         V2Workspace ws = workspaceRepo.findById(rpt.getWorkspaceId())
                 .orElseThrow(() -> new IllegalArgumentException("Workspace not found."));
+
+        Set<UUID> activeCategoryIds = categoryRepo.findByWorkspaceIdAndStatusOrderByNameAsc(ws.getId(), "ACTIVE")
+                .stream().map(V2Category::getId).collect(Collectors.toSet());
+        Set<UUID> reportCategoryIds = parseUuidSet(rpt.getCategoryIdsCsv());
+        if (reportCategoryIds.isEmpty() && rpt.getOwningCategoryId() != null) {
+            reportCategoryIds.add(rpt.getOwningCategoryId());
+        }
+        boolean hasCategoryScope = !reportCategoryIds.isEmpty();
+        if (rpt.getCampaignId() == null && !hasCategoryScope) {
+            throw new IllegalArgumentException("This report link has no valid scope and is no longer active.");
+        }
+        V2Campaign reportCampaign = null;
+        if (rpt.getCampaignId() != null) {
+            reportCampaign = campaignRepo.findById(rpt.getCampaignId())
+                    .filter(campaign -> ws.getId().equals(campaign.getWorkspaceId()))
+                    .orElseThrow(() -> new IllegalArgumentException("This report link's campaign is no longer active."));
+            if (reportCampaign.getOwningCategoryId() != null && categoryRepo.findById(reportCampaign.getOwningCategoryId())
+                    .filter(category -> ws.getId().equals(category.getWorkspaceId())
+                            && "ACTIVE".equalsIgnoreCase(category.getStatus())).isEmpty()) {
+                throw new IllegalArgumentException("This report link's campaign category is no longer active.");
+            }
+        }
+        if (hasCategoryScope) reportCategoryIds.retainAll(activeCategoryIds);
 
         List<V2Deliverable> delivs = rpt.getCampaignId() != null
                 ? deliverableRepo.findByCampaignIdOrderByCreatedAtDesc(rpt.getCampaignId()).stream()
                     .filter(d -> ws.getId().equals(d.getWorkspaceId())).toList()
-                : (rpt.getOwningCategoryId() != null
-                ? deliverableRepo.findByWorkspaceIdAndOwningCategoryIdInOrderByCreatedAtDesc(ws.getId(), List.of(rpt.getOwningCategoryId()))
-                : deliverableRepo.findByWorkspaceIdOrderByCreatedAtDesc(ws.getId()));
+                : (hasCategoryScope && !reportCategoryIds.isEmpty()
+                    ? deliverableRepo.findByWorkspaceIdAndOwningCategoryIdInOrderByCreatedAtDesc(ws.getId(), reportCategoryIds)
+                    : List.of());
+        if (hasCategoryScope && !reportCategoryIds.isEmpty()) {
+            delivs = delivs.stream().filter(d -> reportCategoryIds.contains(d.getOwningCategoryId())).toList();
+        } else if (hasCategoryScope) {
+            delivs = List.of();
+        }
+        rpt.setViewCount(rpt.getViewCount() + 1);
+        reportRepo.save(rpt);
 
         Set<UUID> creatorIds = delivs.stream().map(V2Deliverable::getCreatorId).collect(Collectors.toSet());
         Map<UUID, V2Creator> creatorById = creatorIds.isEmpty() ? Map.of()
@@ -1879,7 +1950,10 @@ public class V2WorkspaceService {
                 .filter(r -> workspaceId.equals(r.getWorkspaceId()))
                 .orElseThrow(() -> new IllegalArgumentException("Report not found."));
         UUID categoryId = report.getOwningCategoryId();
-        if (!ctx.isOrgManager() && (categoryId == null || !ctx.assignedCategoryIds().contains(categoryId))) {
+        Set<UUID> reportCategoryIds = parseUuidSet(report.getCategoryIdsCsv());
+        if (reportCategoryIds.isEmpty() && categoryId != null) reportCategoryIds.add(categoryId);
+        boolean hasCategoryScope = !reportCategoryIds.isEmpty();
+        if (!ctx.isOrgManager() && (reportCategoryIds.isEmpty() || !ctx.assignedCategoryIds().containsAll(reportCategoryIds))) {
             throw new AccessDeniedException("You do not have access to this report export.");
         }
 
@@ -1893,10 +1967,17 @@ public class V2WorkspaceService {
             }
             delivs = deliverableRepo.findByCampaignIdOrderByCreatedAtDesc(campaign.getId()).stream()
                     .filter(d -> workspaceId.equals(d.getWorkspaceId())).toList();
-        } else if (categoryId != null) {
-            delivs = deliverableRepo.findByWorkspaceIdAndOwningCategoryIdInOrderByCreatedAtDesc(workspaceId, List.of(categoryId));
+        } else if (hasCategoryScope) {
+            delivs = deliverableRepo.findByWorkspaceIdAndOwningCategoryIdInOrderByCreatedAtDesc(workspaceId, reportCategoryIds);
         } else {
-            delivs = deliverableRepo.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId);
+            throw new IllegalArgumentException("This report has no valid scope and cannot be exported.");
+        }
+        if (hasCategoryScope) {
+            Set<UUID> activeCategoryIds = categoryRepo.findByWorkspaceIdAndStatusOrderByNameAsc(workspaceId, "ACTIVE")
+                    .stream().map(V2Category::getId).collect(Collectors.toSet());
+            reportCategoryIds.retainAll(activeCategoryIds);
+            delivs = reportCategoryIds.isEmpty() ? List.of()
+                    : delivs.stream().filter(d -> reportCategoryIds.contains(d.getOwningCategoryId())).toList();
         }
 
         Set<UUID> creatorIds = delivs.stream().map(V2Deliverable::getCreatorId).collect(Collectors.toSet());
@@ -2189,6 +2270,19 @@ public class V2WorkspaceService {
         String s = str(o);
         if (s.isEmpty()) return null;
         try { return UUID.fromString(s); } catch (Exception ex) { return null; }
+    }
+    private static Set<UUID> parseUuidSet(Object raw) {
+        if (raw == null) return new LinkedHashSet<>();
+        Collection<?> values = raw instanceof Collection<?> collection
+                ? collection : Arrays.asList(String.valueOf(raw).split(","));
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (Object value : values) {
+            String candidate = str(value);
+            if (candidate.isEmpty()) continue;
+            try { ids.add(UUID.fromString(candidate)); }
+            catch (IllegalArgumentException ex) { throw new IllegalArgumentException("One of the report categories is invalid."); }
+        }
+        return ids;
     }
     private static Long parseNullableLong(Object o) {
         String s = str(o);

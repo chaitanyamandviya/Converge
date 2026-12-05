@@ -67,7 +67,10 @@ class WebSecurityIntegrationTest {
 
         mockMvc.perform(get("/api/health/ready"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.dbConnected").value(true));
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.dbConnected").doesNotExist())
+                .andExpect(jsonPath("$.instagramConfigured").doesNotExist())
+                .andExpect(jsonPath("$.youtubeConfigured").doesNotExist());
     }
 
     @Test
@@ -294,11 +297,10 @@ class WebSecurityIntegrationTest {
 
         mockMvc.perform(get("/api/brands")
                         .header("Authorization", "Bearer " + draftAgencyToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/brands/{id}", brandA.getId())
                         .header("Authorization", "Bearer " + draftAgencyToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         // Brand Manager A can edit agency details & activate draft, and view them in brand overview
         mockMvc.perform(patch("/api/brands/{id}/agencies/{agencyId}", brandA.getId(), agencyId)

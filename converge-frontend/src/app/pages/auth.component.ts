@@ -3,7 +3,9 @@ import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { AuthResult } from '../services/auth.service';
 import { SeoService } from '../services/seo.service';
+import { Observable } from 'rxjs';
 import { AppHeaderComponent } from '../components/app-header.component';
 import { LucideCircleAlert, LucideEye, LucideEyeOff, LucideLockKeyhole, LucideMail, LucideShieldCheck, LucideUserRound, LucideX, LucideCheck } from '@lucide/angular';
 
@@ -28,10 +30,8 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
       <main class="auth-main w-full flex-1 relative flex flex-col items-center justify-center px-4 sm:px-6 py-4 sm:py-6">
         <div class="auth-frame w-full max-w-[420px] mx-auto my-auto">
           <div class="auth-heading mb-5 text-center">
-            <h1 class="font-body text-[27px] sm:text-[29px] font-semibold tracking-[-0.025em]">{{ mode() === 'signin' ? 'Sign in' : 'Create your account' }}</h1>
-            @if (mode() === 'signin') {
-              <p class="mt-2 text-sm leading-relaxed auth-muted">Access your campaign workspace.</p>
-            }
+            <h1 class="font-body text-[27px] sm:text-[29px] font-semibold tracking-[-0.025em]">{{ mfaGate() ? (mfaGate()?.type === 'setup' ? 'Secure administrator account' : 'Verify it’s you') : mode() === 'signin' ? 'Sign in' : mode() === 'signup' ? 'Create your account' : mode() === 'reset' ? 'Choose a new password' : 'Verify your email' }}</h1>
+            <p class="mt-2 text-sm leading-relaxed auth-muted">{{ mfaGate() ? (mfaGate()?.type === 'setup' ? 'Connect an authenticator app, then enter its current six-digit code.' : 'Enter the current code from your authenticator app.') : mode() === 'signin' ? 'Access your campaign workspace.' : mode() === 'signup' ? 'Set up your Converge account.' : mode() === 'reset' ? 'Use a new password to secure your account.' : 'Confirm your email address to activate your account.' }}</p>
           </div>
 
           <div class="w-full flex flex-col items-center">
@@ -40,6 +40,7 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
               class="auth-form-card w-full max-w-[420px] transition-all duration-300"
               [class.animate-shake]="shakeForm()">
                 <!-- Google SSO Button -->
+                @if (mode() === 'signin' || mode() === 'signup') {
                 <button
                   type="button"
                   (click)="handleGoogle()"
@@ -66,6 +67,7 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
                   <div class="absolute inset-0 flex items-center"><div class="w-full bg-cv-border-soft h-[1px]"></div></div>
                   <span class="relative px-3 bg-cv-card text-xs text-cv-ink-muted">or with email</span>
                 </div>
+                }
 
                 <!-- Alert Banner -->
                 @if (banner(); as msg) {
@@ -92,8 +94,13 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
                 }
 
                 <!-- Sharp Editorial Form -->
+                @if (mode() === 'verify') {
+                  <div class="py-4 text-center text-sm text-cv-ink-muted" role="status">
+                    @if (loading()) { Verifying your email… } @else { Follow the secure link in your email to activate your account. }
+                  </div>
+                } @else {
                 <form (ngSubmit)="submit()" novalidate class="space-y-2.5">
-                  @if (mode() === 'signup') {
+                  @if (mode() === 'signup' && !mfaGate()) {
                     <div>
                       <div class="flex items-center justify-between mb-1">
                         <label for="auth-name" class="text-xs font-medium text-cv-ink">Full name</label>
@@ -124,6 +131,7 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
                     </div>
                   }
 
+                  @if (mode() !== 'reset' && !mfaGate()) {
                   <div>
                     <div class="flex items-center justify-between mb-1">
                       <label for="auth-email" class="text-xs font-medium text-cv-ink">Email address</label>
@@ -152,14 +160,16 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
                       }
                     </div>
                   </div>
+                  }
 
+                  @if (!mfaGate()) {
                   <!-- Password Field -->
                   <div>
                     <div class="flex items-center justify-between mb-1">
-                      <label for="auth-password" class="text-xs font-medium text-cv-ink">{{ mode() === 'signup' ? 'Create password' : 'Password' }}</label>
+                      <label for="auth-password" class="text-xs font-medium text-cv-ink">{{ mode() === 'signin' ? 'Password' : mode() === 'reset' ? 'New password' : 'Create password' }}</label>
                       @if (passwordTouched() && passwordError()) {
                         <span class="text-xs text-cv-red-soft font-medium">{{ passwordError() }}</span>
-                      } @else if (mode() === 'signup' && password().length > 0) {
+                      } @else if (mode() !== 'signin' && password().length > 0) {
                         <div class="flex items-center gap-1.5">
                           <div class="flex items-center gap-0.5">
                             <span class="w-3 h-1 rounded-xs transition-colors duration-200" [ngClass]="passwordStrength().score >= 1 ? passwordStrength().color : 'bg-cv-border-strong'"></span>
@@ -185,8 +195,8 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
                         (ngModelChange)="onFieldChange(password, $event)"
                         (blur)="passwordTouched.set(true)"
                         name="password"
-                        [autocomplete]="mode() === 'signup' ? 'new-password' : 'current-password'"
-                        [placeholder]="mode() === 'signup' ? 'At least 8 characters' : 'Enter your password'"
+                        [autocomplete]="mode() === 'signin' ? 'current-password' : 'new-password'"
+                        [placeholder]="mode() === 'signin' ? 'Enter your password' : 'At least 8 characters'"
                         [type]="showPass() ? 'text' : 'password'"
                         class="flex-1 min-w-0 bg-transparent text-cv-ink placeholder:text-cv-ink-subtle text-[15px] outline-none"/>
                       <button
@@ -199,9 +209,25 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
                       </button>
                     </div>
                   </div>
+                  }
+
+                  @if (mfaGate(); as gate) {
+                    @if (gate.type === 'setup') {
+                      <div class="rounded-[6px] border border-cv-border bg-cv-well p-3 text-left">
+                        <p class="text-xs font-medium text-cv-ink">Authenticator setup key</p>
+                        <code class="mt-2 block break-all rounded bg-cv-card px-2.5 py-2 text-sm tracking-[0.08em] text-cv-ink">{{ gate.manualSecret }}</code>
+                        <a [href]="gate.otpauthUri" class="mt-2 inline-flex text-xs font-medium text-cv-accent underline underline-offset-2">Open authenticator app</a>
+                        <p class="mt-2 text-xs leading-relaxed text-cv-ink-muted">Save this key in a trusted authenticator app. Converge will ask for a new code each time an administrator signs in.</p>
+                      </div>
+                    }
+                    <div>
+                      <label for="auth-mfa-code" class="mb-1 block text-xs font-medium text-cv-ink">Six-digit authenticator code</label>
+                      <input id="auth-mfa-code" [ngModel]="mfaCode()" (ngModelChange)="mfaCode.set($event)" name="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" class="h-10 w-full rounded-[6px] border border-cv-border bg-cv-well px-3 text-center font-mono text-lg tracking-[0.3em] text-cv-ink outline-none focus:border-cv-accent" />
+                    </div>
+                  }
 
                   <!-- Confirm Password -->
-                  @if (mode() === 'signup') {
+                  @if (mode() === 'signup' || mode() === 'reset') {
                     <div>
                       <div class="flex items-center justify-between mb-1">
                         <label for="auth-confirm" class="text-xs font-medium text-cv-ink">Confirm password</label>
@@ -246,19 +272,22 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
                       <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
                         <path d="M12 3a9 9 0 1 0 9 9"/>
                       </svg>
-                      <span>{{ mode() === 'signin' ? 'Signing in…' : 'Creating account…' }}</span>
+                      <span>{{ mode() === 'signin' ? 'Signing in…' : mode() === 'reset' ? 'Updating password…' : 'Creating account…' }}</span>
                     } @else {
-                      <span>{{ mode() === 'signin' ? 'Sign in' : 'Create account' }}</span>
+                      <span>{{ mfaGate() ? (mfaGate()?.type === 'setup' ? 'Verify and enable MFA' : 'Verify code') : mode() === 'signin' ? 'Sign in' : mode() === 'reset' ? 'Save new password' : 'Create account' }}</span>
                     }
                   </button>
                 </form>
+                }
 
               <!-- Legal Line inside Card Footer -->
+              @if (mode() !== 'verify') {
               <p class="mt-3 text-center text-xs text-cv-ink-muted leading-relaxed">
                 By continuing, you agree to our
                 <a routerLink="/terms" class="underline text-cv-ink hover:text-cv-accent transition-colors">Terms</a> &amp;
                 <a routerLink="/privacy" class="underline text-cv-ink hover:text-cv-accent transition-colors">Privacy Policy</a>.
               </p>
+              }
             </div>
           </div>
         </div>
@@ -272,18 +301,21 @@ export class AuthComponent implements OnInit, OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
   private gsiLoadPromise: Promise<boolean> | null = null;
-  mode = signal<'signin' | 'signup'>('signin');
+  mode = signal<'signin' | 'signup' | 'reset' | 'verify'>('signin');
   showPass = signal(false);
   showConfirm = signal(false);
   loading = signal(false);
   googleLoading = signal(false);
   shakeForm = signal(false);
   banner = signal<{ type: 'error' | 'success'; text: string } | null>(null);
+  mfaGate = signal<null | { type: 'setup'; token: string; manualSecret: string; otpauthUri: string } | { type: 'challenge'; token: string }>(null);
+  mfaCode = signal('');
 
   private googleClientId = '';
   private tokenClient: any = null;
   private googleTimer: any = null;
   private inviteToken = '';
+  private actionToken = '';
   private returnUrl = '';
   name = signal('');
   email = signal('');
@@ -314,19 +346,19 @@ export class AuthComponent implements OnInit, OnDestroy {
   passwordError = computed(() => {
     const v = this.password();
     if (!v) return 'Required';
-    const min = this.mode() === 'signup' ? 8 : 6;
+    const min = this.mode() === 'signin' ? 1 : 8;
     if (v.length < min) return `Min ${min} chars`;
     return '';
   });
 
   confirmError = computed(() => {
-    if (this.mode() !== 'signup') return '';
+    if (this.mode() !== 'signup' && this.mode() !== 'reset') return '';
     if (!this.confirmPassword()) return 'Required';
     if (this.confirmPassword() !== this.password()) return 'Mismatch';
     return '';
   });
   confirmValid = computed(() =>
-    this.mode() === 'signup' && this.confirmPassword().length >= 8 && this.confirmPassword() === this.password()
+    (this.mode() === 'signup' || this.mode() === 'reset') && this.confirmPassword().length >= 8 && this.confirmPassword() === this.password()
   );
 
   passwordStrength = computed(() => {
@@ -390,19 +422,41 @@ export class AuthComponent implements OnInit, OnDestroy {
         this.switchMode('signup');
       } else if (m === 'signin' || m === 'login') {
         this.switchMode('signin');
+      } else if (m === 'reset') {
+        this.mode.set('reset');
+      } else if (m === 'verify') {
+        this.mode.set('verify');
       }
       if (p['email']) {
         this.email.set(String(p['email']).trim());
       }
-      if (p['token'] || p['activationToken']) {
-        this.inviteToken = String(p['token'] || p['activationToken']).trim();
-      }
+      this.actionToken = String(p['token'] || '').trim();
+      this.inviteToken = String(p['activationToken'] || (m === 'signup' ? p['token'] : '') || '').trim();
       if (p['reason'] === 'expired') {
         this.showError('Your session expired or was signed out. Please sign in again.');
       }
+      if (m === 'verify') {
+        if (!this.actionToken) {
+          this.showError('This email verification link is incomplete. Request a new verification email.');
+        } else {
+          this.loading.set(true);
+          this.authService.verifyEmail(this.actionToken).subscribe({
+            next: () => {
+              this.loading.set(false);
+              this.router.navigateByUrl(this.postAuthRoute(), { replaceUrl: true });
+            },
+            error: err => {
+              this.loading.set(false);
+              this.showError(err?.error?.error || 'This verification link has expired or was already used.');
+            }
+          });
+        }
+      } else if (m === 'reset' && !this.actionToken) {
+        this.showError('This password reset link is incomplete. Request a new one.');
+      }
     });
 
-    if (isPlatformBrowser(this.platformId)) {
+    if (isPlatformBrowser(this.platformId) && this.mode() !== 'verify') {
       this.ensureGoogleGsiScript().then((loaded) => {
         if (loaded) this.initGoogleTokenClient();
       });
@@ -504,6 +558,8 @@ export class AuthComponent implements OnInit, OnDestroy {
 
   switchMode(newMode: 'signin' | 'signup') {
     this.mode.set(newMode);
+    this.mfaGate.set(null);
+    this.mfaCode.set('');
     this.banner.set(null);
     this.nameTouched.set(false);
     this.emailTouched.set(false);
@@ -527,6 +583,29 @@ export class AuthComponent implements OnInit, OnDestroy {
 
   submit() {
     this.banner.set(null);
+    const mfaGate = this.mfaGate();
+    if (mfaGate) {
+      const code = this.mfaCode().trim();
+      if (!/^\d{6}$/.test(code)) {
+        this.showError('Enter the six-digit code from your authenticator app.');
+        return;
+      }
+      this.loading.set(true);
+      const result = mfaGate.type === 'setup'
+        ? this.authService.completeAdminMfaSetup(mfaGate.token, code)
+        : this.authService.completeAdminMfaLogin(mfaGate.token, code);
+      result.subscribe({
+        next: () => {
+          this.loading.set(false);
+          this.router.navigateByUrl(this.postAuthRoute(), { replaceUrl: true });
+        },
+        error: err => {
+          this.loading.set(false);
+          this.showError(err?.error?.error || 'The authenticator code could not be verified.');
+        }
+      });
+      return;
+    }
     this.emailTouched.set(true);
     this.passwordTouched.set(true);
 
@@ -537,13 +616,36 @@ export class AuthComponent implements OnInit, OnDestroy {
         this.triggerShake();
         return;
       }
+    } else if (this.mode() === 'reset') {
+      this.confirmTouched.set(true);
+      if (this.passwordError() || this.confirmError()) {
+        this.triggerShake();
+        return;
+      }
     } else if (this.emailError() || this.passwordError()) {
       this.triggerShake();
       return;
     }
 
     this.loading.set(true);
-    const obs = this.mode() === 'signup'
+    if (this.mode() === 'reset') {
+      this.authService.resetPassword(this.actionToken, this.password()).subscribe({
+        next: res => {
+          this.loading.set(false);
+          this.password.set('');
+          this.confirmPassword.set('');
+          this.mode.set('signin');
+          this.showSuccess(res.message || 'Password updated. Sign in with your new password.');
+        },
+        error: err => {
+          this.loading.set(false);
+          this.showError(err?.error?.error || 'This password reset link has expired or was already used.');
+        }
+      });
+      return;
+    }
+
+    const obs: Observable<AuthResult> = this.mode() === 'signup'
       ? this.authService.signup(
           this.name().trim(),
           this.email().trim(),
@@ -555,6 +657,24 @@ export class AuthComponent implements OnInit, OnDestroy {
     obs.subscribe({
       next: (res) => {
         this.loading.set(false);
+        if ('verificationRequired' in res && res.verificationRequired) {
+          this.mode.set('signin');
+          this.password.set('');
+          this.showSuccess(res.message);
+          return;
+        }
+        if ('mfaSetupRequired' in res) {
+          this.mfaCode.set('');
+          this.mfaGate.set({ type: 'setup', token: res.setupToken, manualSecret: res.manualSecret, otpauthUri: res.otpauthUri });
+          this.showSuccess(res.message);
+          return;
+        }
+        if ('mfaRequired' in res) {
+          this.mfaCode.set('');
+          this.mfaGate.set({ type: 'challenge', token: res.challengeToken });
+          this.showSuccess(res.message);
+          return;
+        }
         this.router.navigateByUrl(this.postAuthRoute(), { replaceUrl: true });
       },
       error: (err) => {
@@ -623,10 +743,20 @@ export class AuthComponent implements OnInit, OnDestroy {
   private submitGoogleAccessToken(accessToken: string) {
     this.authService.googleLogin({
       accessToken,
-      mode: this.mode()
+      mode: this.mode() === 'signup' ? 'signup' : 'signin'
     }).subscribe({
       next: (res) => {
         this.googleLoading.set(false);
+        if ('mfaSetupRequired' in res) {
+          this.mfaGate.set({ type: 'setup', token: res.setupToken, manualSecret: res.manualSecret, otpauthUri: res.otpauthUri });
+          this.showSuccess(res.message);
+          return;
+        }
+        if ('mfaRequired' in res) {
+          this.mfaGate.set({ type: 'challenge', token: res.challengeToken });
+          this.showSuccess(res.message);
+          return;
+        }
         this.router.navigateByUrl(this.postAuthRoute(), { replaceUrl: true });
       },
       error: (err) => {

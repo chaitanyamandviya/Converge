@@ -1,5 +1,7 @@
 package com.converge.security;
 
+import com.converge.entity.User;
+import com.converge.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -9,6 +11,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -29,9 +32,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     );
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
 
     public JwtAuthFilter(JwtService jwtService) {
         this.jwtService = jwtService;
+        this.userRepository = null;
+    }
+
+    @Autowired
+    public JwtAuthFilter(JwtService jwtService, UserRepository userRepository) {
+        this.jwtService = jwtService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -54,6 +65,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 String email = claims.getSubject();
                 String role = claims.get("role", String.class);
                 String uid = claims.get("uid", String.class);
+                Integer tokenVersion = claims.get("ver", Integer.class);
                 Boolean verifiedClaim = claims.get("verified", Boolean.class);
                 if (email == null || email.isBlank()
                         || role == null || !ALLOWED_ROLES.contains(role)
@@ -61,6 +73,19 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     SecurityContextHolder.clearContext();
                 } else {
                     UUID userId = UUID.fromString(uid);
+                    if (userRepository != null) {
+                        User current = userRepository.findById(userId).orElse(null);
+                        if (current == null
+                                || !current.getEmail().equalsIgnoreCase(email.trim())
+                                || !current.getRole().equals(role)
+                                || !current.isVerified()
+                                || tokenVersion == null
+                                || current.getTokenVersion() != tokenVersion) {
+                            SecurityContextHolder.clearContext();
+                            filterChain.doFilter(request, response);
+                            return;
+                        }
+                    }
                     var auth = new UsernamePasswordAuthenticationToken(
                             email.trim().toLowerCase(),
                             null,

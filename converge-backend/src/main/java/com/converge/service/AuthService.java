@@ -1,10 +1,12 @@
 package com.converge.service;
 
 import com.converge.entity.Agency;
+import com.converge.entity.AuthActionToken;
 import com.converge.entity.Brand;
 import com.converge.entity.BrandAgencyLink;
 import com.converge.entity.User;
 import com.converge.repository.AgencyRepository;
+import com.converge.repository.AuthActionTokenRepository;
 import com.converge.repository.BrandAgencyLinkRepository;
 import com.converge.repository.BrandRepository;
 import com.converge.repository.UserRepository;
@@ -14,12 +16,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -27,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Base64;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 
@@ -35,11 +40,18 @@ public class AuthService {
 
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String EMAIL_VERIFY = "EMAIL_VERIFY";
+    private static final String PASSWORD_RESET = "PASSWORD_RESET";
+    private static final String SESSION_REFRESH = "SESSION_REFRESH";
+    private static final String ADMIN_MFA_SETUP = "ADMIN_MFA_SETUP";
+    private static final String ADMIN_MFA_LOGIN = "ADMIN_MFA_LOGIN";
 
     private final UserRepository userRepository;
     private final BrandRepository brandRepository;
     private final AgencyRepository agencyRepository;
     private final BrandAgencyLinkRepository linkRepository;
+    private final AuthActionTokenRepository actionTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EmailService emailService;
@@ -48,6 +60,7 @@ public class AuthService {
     private final RestClient googleClient;
     private final RestClient googleUserInfoClient;
     private V2WorkspaceService v2WorkspaceService;
+    private AdminMfaService adminMfaService;
 
     public AuthService(
             UserRepository userRepository,
@@ -96,7 +109,6 @@ public class AuthService {
         );
     }
 
-    @Autowired
     public AuthService(
             UserRepository userRepository,
             BrandRepository brandRepository,
@@ -120,6 +132,24 @@ public class AuthService {
                 buildGoogleRestClient("https://oauth2.googleapis.com"),
                 buildGoogleRestClient("https://www.googleapis.com")
         );
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            BrandRepository brandRepository,
+            AgencyRepository agencyRepository,
+            BrandAgencyLinkRepository linkRepository,
+            AuthActionTokenRepository actionTokenRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            EmailService emailService,
+            @Value("${app.admin.email}") String adminEmail,
+            @Value("${app.google.client-id}") String googleClientId) {
+        this(userRepository, brandRepository, agencyRepository, linkRepository, passwordEncoder, jwtService,
+                emailService, adminEmail, googleClientId,
+                buildGoogleRestClient("https://oauth2.googleapis.com"),
+                buildGoogleRestClient("https://www.googleapis.com"), actionTokenRepository);
     }
 
     AuthService(
@@ -159,10 +189,28 @@ public class AuthService {
             String googleClientId,
             RestClient googleClient,
             RestClient googleUserInfoClient) {
+        this(userRepository, brandRepository, agencyRepository, linkRepository, passwordEncoder, jwtService,
+                emailService, adminEmail, googleClientId, googleClient, googleUserInfoClient, null);
+    }
+
+    private AuthService(
+            UserRepository userRepository,
+            BrandRepository brandRepository,
+            AgencyRepository agencyRepository,
+            BrandAgencyLinkRepository linkRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            EmailService emailService,
+            String adminEmail,
+            String googleClientId,
+            RestClient googleClient,
+            RestClient googleUserInfoClient,
+            AuthActionTokenRepository actionTokenRepository) {
         this.userRepository = userRepository;
         this.brandRepository = brandRepository;
         this.agencyRepository = agencyRepository;
         this.linkRepository = linkRepository;
+        this.actionTokenRepository = actionTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
@@ -175,6 +223,11 @@ public class AuthService {
     @Autowired
     public void setV2WorkspaceService(V2WorkspaceService v2WorkspaceService) {
         this.v2WorkspaceService = v2WorkspaceService;
+    }
+
+    @Autowired
+    public void setAdminMfaService(AdminMfaService adminMfaService) {
+        this.adminMfaService = adminMfaService;
     }
 
     private static RestClient buildGoogleRestClient(String baseUrl) {
@@ -236,7 +289,9 @@ public class AuthService {
         if (!adminEmail.isEmpty() && normalizedEmail.equalsIgnoreCase(adminEmail)) {
             throw new IllegalArgumentException("This email is reserved for System Admin.");
         }
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+        User existingUnverified = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .filter(user -> !user.isVerified()).orElse(null);
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail) && existingUnverified == null) {
             throw new IllegalArgumentException("An account with this email already exists.");
         }
 
@@ -282,8 +337,6 @@ public class AuthService {
                     if (!verifiedByInviteToken) {
                         throw new IllegalArgumentException("An invited agency workspace already exists for this email. Open the onboarding link from your welcome email or continue with Google Sign-In.");
                     }
-                } else {
-                    verifiedByInviteToken = true;
                 }
             } else if (!assignedBrands.isEmpty()) {
                 throw new AccountTypeMismatchException(
@@ -301,30 +354,49 @@ public class AuthService {
             throw new IllegalArgumentException("Workspace name must be between 2 and 120 characters.");
         }
 
-        User user = new User();
+        // Invitation secrets authorize a pending association; mailbox verification is still
+        // mandatory before the account receives workspace privileges or an access token.
+        boolean verifiedAtSignup = false;
+        User user = existingUnverified != null ? existingUnverified : new User();
         user.setName(cleanName);
         user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(password));
-        user.setRole(resolvedType == null ? "PENDING_ONBOARDING" : ("AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER"));
-        user.setVerified(verifiedByInviteToken || verifiedByPartnerInvite || selfServeWorkspace || resolvedType == null);
+        user.setRole(!verifiedAtSignup || resolvedType == null ? "PENDING_ONBOARDING"
+                : ("AGENCY".equals(resolvedType) ? "AGENCY_MANAGER" : "BRAND_MANAGER"));
+        user.setVerified(verifiedAtSignup);
+        user.setPendingPartnerInviteHash(verifiedByPartnerInvite ? sha256Hex(providedToken) : null);
+        user.setPendingAccountType(!verifiedAtSignup && selfServeWorkspace ? resolvedType : null);
+        user.setPendingWorkspaceName(!verifiedAtSignup && selfServeWorkspace ? cleanWorkspaceName : null);
+        user.setPendingActivationType(verifiedByInviteToken ? resolvedType : null);
+        user.setPendingActivationTokenHash(verifiedByInviteToken ? sha256Hex(providedToken) : null);
         user = userRepository.save(user);
+
+        if (!verifiedAtSignup) {
+            sendEmailVerification(user);
+            return Map.of("verificationRequired", true,
+                    "message", "Check your email for a verification link before signing in.");
+        }
 
         if ("BRAND".equals(resolvedType)) {
             if (verifiedByInviteToken) {
                 syncManagerBrands(user);
             } else if (selfServeWorkspace) {
                 Brand created = provisionSelfServeBrand(user, cleanWorkspaceName);
-                attachPendingPartnerLinksForBrand(user.getEmail(), created.getId());
+                attachPendingPartnerLinksForBrand(user.getEmail(), created.getId(), user.getPendingPartnerInviteHash());
+                user.setPendingPartnerInviteHash(null);
+                userRepository.save(user);
             }
         } else if ("AGENCY".equals(resolvedType)) {
             if (!assignedAgencies.isEmpty()) {
                 syncManagerAgencies(user);
                 for (Agency ag : agencyRepository.findByContactEmailIgnoreCase(user.getEmail())) {
-                    attachPendingPartnerLinksForAgency(user.getEmail(), ag.getId());
+                    attachPendingPartnerLinksForAgency(user.getEmail(), ag.getId(), user.getPendingPartnerInviteHash());
                 }
             } else if (selfServeWorkspace && agencyRepository != null) {
                 Agency created = provisionSelfServeAgency(user, cleanWorkspaceName);
-                attachPendingPartnerLinksForAgency(user.getEmail(), created.getId());
+                attachPendingPartnerLinksForAgency(user.getEmail(), created.getId(), user.getPendingPartnerInviteHash());
+                user.setPendingPartnerInviteHash(null);
+                userRepository.save(user);
             }
         }
 
@@ -345,6 +417,9 @@ public class AuthService {
 
         User user = userRepository.findByEmailIgnoreCase(email != null ? email.trim() : "")
                 .orElseThrow(() -> new IllegalArgumentException("User account could not be found."));
+        if (!user.isVerified()) {
+            throw new IllegalArgumentException("Verify your email address before setting up workspace access.");
+        }
         if (!"PENDING_ONBOARDING".equalsIgnoreCase(user.getRole())) {
             throw new IllegalArgumentException("This account already has assigned workspace access.");
         }
@@ -370,16 +445,19 @@ public class AuthService {
         if ("AGENCY".equals(accountType)) {
             if (assignedAgencies.isEmpty()) {
                 Agency created = provisionSelfServeAgency(user, workspaceName);
-                attachPendingPartnerLinksForAgency(user.getEmail(), created.getId());
+                attachPendingPartnerLinksForAgency(user.getEmail(), created.getId(), user.getPendingPartnerInviteHash());
             } else {
                 syncManagerAgencies(user);
             }
         } else if (assignedBrands.isEmpty()) {
             Brand created = provisionSelfServeBrand(user, workspaceName);
-            attachPendingPartnerLinksForBrand(user.getEmail(), created.getId());
+            attachPendingPartnerLinksForBrand(user.getEmail(), created.getId(), user.getPendingPartnerInviteHash());
         } else {
             syncManagerBrands(user);
         }
+
+        user.setPendingPartnerInviteHash(null);
+        userRepository.save(user);
 
         syncUserWorkspacesAndLinks(user);
         if (v2WorkspaceService == null) {
@@ -395,6 +473,11 @@ public class AuthService {
 
     @Transactional
     public Map<String, Object> login(String email, String password, String accountTypeRaw) {
+        return login(email, password, accountTypeRaw, null);
+    }
+
+    @Transactional
+    public Map<String, Object> login(String email, String password, String accountTypeRaw, String mfaCode) {
         String normalizedEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
         if (normalizedEmail.isEmpty() || password == null || password.isEmpty()) {
             throw new IllegalArgumentException("Invalid email or password.");
@@ -406,18 +489,95 @@ public class AuthService {
         if (!matchesPassword(password, user.getPasswordHash())) {
             throw new IllegalArgumentException("Invalid email or password.");
         }
+        if (!user.isVerified()) {
+            throw new AccessDeniedException("Verify your email address before signing in.");
+        }
 
         enforceStrictAccountType(user, requestedType);
-
-        if (!user.isVerified() && hasActiveAgencyAssignment(normalizedEmail)) {
-            user.setVerified(true);
-            user = userRepository.save(user);
-        }
         if (user.isVerified()) {
             syncUserWorkspacesAndLinks(user);
         }
-        String token = jwtService.generateToken(user);
-        return authResponse(user, token);
+        return authenticateOrRequireAdminMfa(user, mfaCode);
+    }
+
+    private Map<String, Object> authenticateOrRequireAdminMfa(User user, String code) {
+        if (!"SYSTEM_ADMIN".equalsIgnoreCase(user.getRole())) {
+            return authResponse(user, jwtService.generateToken(user));
+        }
+        if (adminMfaService == null) {
+            throw new IllegalStateException("Administrator MFA is unavailable. Contact support.");
+        }
+        if (!user.isAdminMfaEnabled() || user.getAdminMfaSecretEnc() == null || user.getAdminMfaSecretEnc().isBlank()) {
+            String secret;
+            if (user.getAdminMfaSecretEnc() == null || user.getAdminMfaSecretEnc().isBlank()) {
+                secret = adminMfaService.newSecret();
+                user.setAdminMfaSecretEnc(adminMfaService.encryptSecret(secret));
+                userRepository.save(user);
+            } else {
+                secret = readAndUpgradeAdminMfaSecret(user);
+            }
+            String setupToken = issueActionToken(user.getEmail(), ADMIN_MFA_SETUP, Duration.ofMinutes(10));
+            return Map.of(
+                    "mfaSetupRequired", true,
+                    "setupToken", setupToken,
+                    "manualSecret", secret,
+                    "otpauthUri", adminMfaService.otpauthUri(user.getEmail(), secret),
+                    "message", "Set up an authenticator app and verify its six-digit code to secure the administrator account."
+            );
+        }
+        if (code == null || code.isBlank()) {
+            return Map.of(
+                    "mfaRequired", true,
+                    "challengeToken", issueActionToken(user.getEmail(), ADMIN_MFA_LOGIN, Duration.ofMinutes(10)),
+                    "message", "Enter the current code from your authenticator app."
+            );
+        }
+        if (!adminMfaService.verify(readAndUpgradeAdminMfaSecret(user), code.trim())) {
+            throw new AccessDeniedException("The authenticator code is invalid or expired.");
+        }
+        return authResponse(user, jwtService.generateToken(user));
+    }
+
+    @Transactional
+    public Map<String, Object> completeAdminMfaSetup(String rawToken, String code) {
+        AuthActionToken action = consumeActionToken(rawToken, ADMIN_MFA_SETUP);
+        User user = userRepository.findByEmailIgnoreCase(action.getEmail())
+                .filter(candidate -> "SYSTEM_ADMIN".equalsIgnoreCase(candidate.getRole()))
+                .orElseThrow(() -> new AccessDeniedException("Administrator MFA setup is not authorized."));
+        if (adminMfaService == null || user.getAdminMfaSecretEnc() == null || user.isAdminMfaEnabled()
+                || !adminMfaService.verify(readAndUpgradeAdminMfaSecret(user), code)) {
+            throw new AccessDeniedException("The authenticator code is invalid or expired. Sign in again to restart setup.");
+        }
+        user.setAdminMfaEnabled(true);
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        user = userRepository.save(user);
+        revokeOutstandingRefreshTokens(user.getEmail());
+        return authResponse(user, jwtService.generateToken(user));
+    }
+
+    @Transactional
+    public Map<String, Object> completeAdminMfaLogin(String rawToken, String code) {
+        AuthActionToken action = consumeActionToken(rawToken, ADMIN_MFA_LOGIN);
+        User user = userRepository.findByEmailIgnoreCase(action.getEmail())
+                .filter(candidate -> "SYSTEM_ADMIN".equalsIgnoreCase(candidate.getRole())
+                        && candidate.isAdminMfaEnabled()
+                        && candidate.getAdminMfaSecretEnc() != null)
+                .orElseThrow(() -> new AccessDeniedException("Administrator sign-in challenge is invalid or expired."));
+        if (adminMfaService == null
+                || !adminMfaService.verify(readAndUpgradeAdminMfaSecret(user), code)) {
+            throw new AccessDeniedException("The authenticator code is invalid or expired. Sign in again to retry.");
+        }
+        return authResponse(user, jwtService.generateToken(user));
+    }
+
+    private String readAndUpgradeAdminMfaSecret(User user) {
+        String stored = user.getAdminMfaSecretEnc();
+        String secret = adminMfaService.decryptSecret(stored);
+        if (adminMfaService.needsReencryption(stored)) {
+            user.setAdminMfaSecretEnc(adminMfaService.encryptSecret(secret));
+            userRepository.save(user);
+        }
+        return secret;
     }
 
     private void enforceStrictAccountType(User user, String requestedType) {
@@ -435,22 +595,16 @@ public class AuthService {
         }
     }
 
-    private boolean hasActiveAgencyAssignment(String email) {
-        if (agencyRepository == null || email == null || email.isBlank()) {
-            return false;
-        }
-        List<Agency> agencies = agencyRepository.findByContactEmailIgnoreCase(email);
-        return agencies != null && agencies.stream().anyMatch(a -> !"DRAFT".equalsIgnoreCase(a.getStatus()));
-    }
-
     private boolean matchesAnyPendingPartnerInvite(String email, String rawToken) {
         if (linkRepository == null || email == null || email.isBlank()) return false;
+        if (rawToken == null || rawToken.isBlank()) return false;
         List<BrandAgencyLink> pending = linkRepository.findByInvitedEmailIgnoreCaseAndStatus(email, "PENDING");
         if (pending == null || pending.isEmpty()) return false;
-        if (rawToken == null || rawToken.isBlank()) return true;
         String candidateHash = sha256Hex(rawToken.trim());
         for (BrandAgencyLink l : pending) {
-            if (l.getInviteToken() == null || l.getInviteToken().isBlank() || l.getInviteToken().equals(candidateHash)) {
+            if (l.getInviteExpiresAt() != null && !l.getInviteExpiresAt().isAfter(Instant.now())) continue;
+            if (l.getInviteToken() != null && !l.getInviteToken().isBlank()
+                    && MessageDigest.isEqual(l.getInviteToken().getBytes(StandardCharsets.UTF_8), candidateHash.getBytes(StandardCharsets.UTF_8))) {
                 return true;
             }
         }
@@ -609,32 +763,19 @@ public class AuthService {
         if (!cleanWorkspaceName.isEmpty() && cleanWorkspaceName.length() >= 2 && cleanWorkspaceName.length() <= 120) {
             if ("BRAND_MANAGER".equalsIgnoreCase(user.getRole()) && !hasAnyBrandWorkspace(user)) {
                 Brand b = provisionSelfServeBrand(user, cleanWorkspaceName);
-                attachPendingPartnerLinksForBrand(user.getEmail(), b.getId());
             } else if ("AGENCY_MANAGER".equalsIgnoreCase(user.getRole()) && agencyRepository != null && !hasAnyAgencyWorkspace(user)) {
                 Agency a = provisionSelfServeAgency(user, cleanWorkspaceName);
-                attachPendingPartnerLinksForAgency(user.getEmail(), a.getId());
             }
         }
 
-        String token = jwtService.generateToken(user);
-        return authResponse(user, token);
+        return authenticateOrRequireAdminMfa(user, null);
     }
 
     private void syncUserWorkspacesAndLinks(User user) {
         if ("BRAND_MANAGER".equalsIgnoreCase(user.getRole())) {
             syncManagerBrands(user);
-            for (Brand b : brandRepository.findByManagerEmailIgnoreCase(user.getEmail())) {
-                if (!"DRAFT".equalsIgnoreCase(b.getStatus())) {
-                    attachPendingPartnerLinksForBrand(user.getEmail(), b.getId());
-                }
-            }
         } else if ("AGENCY_MANAGER".equalsIgnoreCase(user.getRole()) && agencyRepository != null) {
             syncManagerAgencies(user);
-            for (Agency a : agencyRepository.findByContactEmailIgnoreCase(user.getEmail())) {
-                if (!"DRAFT".equalsIgnoreCase(a.getStatus())) {
-                    attachPendingPartnerLinksForAgency(user.getEmail(), a.getId());
-                }
-            }
         }
     }
 
@@ -682,24 +823,36 @@ public class AuthService {
         return agencyRepository.save(a);
     }
 
-    private void attachPendingPartnerLinksForBrand(String email, UUID brandId) {
-        if (linkRepository == null || email == null || brandId == null) return;
+    private void attachPendingPartnerLinksForBrand(String email, UUID brandId, String inviteHash) {
+        if (linkRepository == null || email == null || brandId == null || inviteHash == null || inviteHash.isBlank()) return;
         for (BrandAgencyLink link : linkRepository.findByInvitedEmailIgnoreCaseAndStatus(email, "PENDING")) {
-            if ("AGENCY".equalsIgnoreCase(link.getInitiatedByType()) && link.getBrandId() == null) {
+            if ("AGENCY".equalsIgnoreCase(link.getInitiatedByType()) && link.getBrandId() == null
+                    && isPartnerInviteActive(link)
+                    && link.getInviteToken() != null && MessageDigest.isEqual(link.getInviteToken().getBytes(StandardCharsets.UTF_8), inviteHash.getBytes(StandardCharsets.UTF_8))) {
                 link.setBrandId(brandId);
+                link.setInviteToken(null);
                 linkRepository.save(link);
+                break;
             }
         }
     }
 
-    private void attachPendingPartnerLinksForAgency(String email, UUID agencyId) {
-        if (linkRepository == null || email == null || agencyId == null) return;
+    private void attachPendingPartnerLinksForAgency(String email, UUID agencyId, String inviteHash) {
+        if (linkRepository == null || email == null || agencyId == null || inviteHash == null || inviteHash.isBlank()) return;
         for (BrandAgencyLink link : linkRepository.findByInvitedEmailIgnoreCaseAndStatus(email, "PENDING")) {
-            if ("BRAND".equalsIgnoreCase(link.getInitiatedByType()) && link.getAgencyId() == null) {
+            if ("BRAND".equalsIgnoreCase(link.getInitiatedByType()) && link.getAgencyId() == null
+                    && isPartnerInviteActive(link)
+                    && link.getInviteToken() != null && MessageDigest.isEqual(link.getInviteToken().getBytes(StandardCharsets.UTF_8), inviteHash.getBytes(StandardCharsets.UTF_8))) {
                 link.setAgencyId(agencyId);
+                link.setInviteToken(null);
                 linkRepository.save(link);
+                break;
             }
         }
+    }
+
+    private static boolean isPartnerInviteActive(BrandAgencyLink link) {
+        return link.getInviteExpiresAt() == null || link.getInviteExpiresAt().isAfter(Instant.now());
     }
 
     private boolean hasAnyBrandWorkspace(User user) {
@@ -841,9 +994,156 @@ public class AuthService {
         if (email == null || email.isBlank()) {
             return;
         }
-        userRepository.findByEmailIgnoreCase(email.trim()).ifPresent(user ->
-                emailService.sendPasswordResetEmail(user.getEmail(), user.getName())
-        );
+        userRepository.findByEmailIgnoreCase(email.trim()).filter(User::isVerified).ifPresent(user -> {
+            String raw = issueActionToken(user.getEmail(), PASSWORD_RESET, Duration.ofMinutes(15));
+            emailService.sendPasswordResetEmail(user.getEmail(), user.getName(), raw);
+        });
+    }
+
+    @Transactional
+    public Map<String, Object> verifyEmail(String rawToken) {
+        AuthActionToken token = consumeActionToken(rawToken, EMAIL_VERIFY);
+        User user = userRepository.findByEmailIgnoreCase(token.getEmail())
+                .orElseThrow(() -> new IllegalArgumentException("Verification link is invalid or expired."));
+        user.setVerified(true);
+        user = userRepository.save(user);
+        if (user.getPendingAccountType() != null && user.getPendingWorkspaceName() != null) {
+            String accountType = user.getPendingAccountType();
+            String workspaceName = user.getPendingWorkspaceName();
+            user.setPendingAccountType(null);
+            user.setPendingWorkspaceName(null);
+            userRepository.save(user);
+            return completeOnboarding(user.getEmail(), accountType, workspaceName);
+        }
+        if (user.getPendingActivationType() != null) {
+            activatePendingWorkspaceInvitation(user);
+        }
+        syncUserWorkspacesAndLinks(user);
+        return authResponse(user, jwtService.generateToken(user));
+    }
+
+    private void activatePendingWorkspaceInvitation(User user) {
+        String type = user.getPendingActivationType();
+        String inviteHash = user.getPendingActivationTokenHash();
+        boolean activated = false;
+        if ("BRAND".equalsIgnoreCase(type) && inviteHash != null) {
+            for (Brand brand : brandRepository.findByManagerEmailIgnoreCase(user.getEmail())) {
+                String stored = brand.getActivationToken();
+                if (stored != null && MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), inviteHash.getBytes(StandardCharsets.UTF_8))) {
+                    brand.setActivationToken(null);
+                    brandRepository.save(brand);
+                    activated = true;
+                }
+            }
+        } else if ("AGENCY".equalsIgnoreCase(type) && inviteHash != null && agencyRepository != null) {
+            for (Agency agency : agencyRepository.findByContactEmailIgnoreCase(user.getEmail())) {
+                String stored = agency.getActivationToken();
+                if (stored != null && MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), inviteHash.getBytes(StandardCharsets.UTF_8))) {
+                    agency.setActivationToken(null);
+                    agencyRepository.save(agency);
+                    activated = true;
+                }
+            }
+        }
+        user.setRole(activated ? ("AGENCY".equalsIgnoreCase(type) ? "AGENCY_MANAGER" : "BRAND_MANAGER") : "PENDING_ONBOARDING");
+        user.setPendingActivationType(null);
+        user.setPendingActivationTokenHash(null);
+        userRepository.save(user);
+    }
+
+    @Transactional
+    public Map<String, Object> resetPassword(String rawToken, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8
+                || newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password must be between 8 and 72 UTF-8 bytes.");
+        }
+        AuthActionToken token = consumeActionToken(rawToken, PASSWORD_RESET);
+        User user = userRepository.findByEmailIgnoreCase(token.getEmail())
+                .orElseThrow(() -> new IllegalArgumentException("Password reset link is invalid or expired."));
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setVerified(true);
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        revokeOutstandingRefreshTokens(user.getEmail());
+        userRepository.save(user);
+        return Map.of("passwordReset", true, "message", "Password updated. Sign in with your new password.");
+    }
+
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    public Map<String, Object> refreshSession(String rawToken) {
+        if (actionTokenRepository == null || rawToken == null || rawToken.isBlank()) {
+            throw new IllegalArgumentException("Your session has expired. Please sign in again.");
+        }
+        String hash = sha256Hex(rawToken.trim());
+        AuthActionToken stored = actionTokenRepository.findForUpdateByTokenHashAndPurpose(hash, SESSION_REFRESH)
+                .orElseThrow(() -> new IllegalArgumentException("Your session has expired. Please sign in again."));
+        User user = userRepository.findByEmailIgnoreCase(stored.getEmail())
+                .orElseThrow(() -> new IllegalArgumentException("Your session has expired. Please sign in again."));
+        if (stored.getConsumedAt() != null || !stored.getExpiresAt().isAfter(Instant.now()) || !user.isVerified()
+                || ("SYSTEM_ADMIN".equalsIgnoreCase(user.getRole()) && !user.isAdminMfaEnabled())) {
+            user.setTokenVersion(user.getTokenVersion() + 1);
+            userRepository.save(user);
+            revokeOutstandingRefreshTokens(user.getEmail());
+            throw new IllegalArgumentException("This session could not be renewed. Please sign in again.");
+        }
+        stored.setConsumedAt(Instant.now());
+        actionTokenRepository.save(stored);
+        return authResponse(user, jwtService.generateToken(user));
+    }
+
+    @Transactional
+    public void logout(String email) {
+        if (email == null || email.isBlank()) return;
+        userRepository.findByEmailIgnoreCase(email.trim()).ifPresent(user -> {
+            user.setTokenVersion(user.getTokenVersion() + 1);
+            userRepository.save(user);
+            revokeOutstandingRefreshTokens(user.getEmail());
+        });
+    }
+
+    private void revokeOutstandingRefreshTokens(String email) {
+        if (actionTokenRepository == null || email == null || email.isBlank()) return;
+        List<AuthActionToken> tokens = actionTokenRepository
+                .findByEmailIgnoreCaseAndPurposeAndConsumedAtIsNull(email, SESSION_REFRESH);
+        Instant now = Instant.now();
+        tokens.forEach(token -> token.setConsumedAt(now));
+        if (!tokens.isEmpty()) actionTokenRepository.saveAll(tokens);
+    }
+
+    private void sendEmailVerification(User user) {
+        if (actionTokenRepository == null) {
+            throw new IllegalStateException("Email verification is not configured. Contact support.");
+        }
+        String raw = issueActionToken(user.getEmail(), EMAIL_VERIFY, Duration.ofHours(24));
+        emailService.sendEmailVerification(user.getEmail(), user.getName(), raw);
+    }
+
+    private String issueActionToken(String email, String purpose, Duration ttl) {
+        if (actionTokenRepository == null) throw new IllegalStateException("Account recovery is unavailable right now.");
+        List<AuthActionToken> outstanding = actionTokenRepository.findByEmailIgnoreCaseAndPurposeAndConsumedAtIsNull(email, purpose);
+        Instant now = Instant.now();
+        outstanding.forEach(token -> token.setConsumedAt(now));
+        if (!outstanding.isEmpty()) actionTokenRepository.saveAll(outstanding);
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        AuthActionToken token = new AuthActionToken();
+        token.setTokenHash(sha256Hex(raw));
+        token.setEmail(email.trim().toLowerCase(Locale.ROOT));
+        token.setPurpose(purpose);
+        token.setExpiresAt(now.plus(ttl));
+        actionTokenRepository.save(token);
+        return raw;
+    }
+
+    private AuthActionToken consumeActionToken(String raw, String purpose) {
+        if (actionTokenRepository == null || raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("This link is invalid or has expired.");
+        }
+        AuthActionToken token = actionTokenRepository.findForUpdateByTokenHashAndPurpose(sha256Hex(raw.trim()), purpose)
+                .filter(candidate -> candidate.getConsumedAt() == null && candidate.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new IllegalArgumentException("This link is invalid or has expired."));
+        token.setConsumedAt(Instant.now());
+        return actionTokenRepository.save(token);
     }
 
     private boolean matchesPassword(String raw, String stored) {
@@ -867,9 +1167,12 @@ public class AuthService {
     }
 
     public Map<String, Object> authResponse(User user, String token) {
-        return Map.of(
-                "token", token,
-                "user", userSummary(user)
-        );
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("token", token);
+        response.put("user", userSummary(user));
+        if (actionTokenRepository != null && user.isVerified()) {
+            response.put("refreshToken", issueActionToken(user.getEmail(), SESSION_REFRESH, Duration.ofDays(30)));
+        }
+        return response;
     }
 }

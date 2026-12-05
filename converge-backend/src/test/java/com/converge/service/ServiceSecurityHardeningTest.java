@@ -4,17 +4,21 @@ import com.converge.ConvergeApplication;
 import com.converge.config.InstagramProperties;
 import com.converge.entity.Agency;
 import com.converge.entity.AuditLog;
+import com.converge.entity.AuthActionToken;
 import com.converge.entity.Brand;
 import com.converge.entity.Creator;
 import com.converge.entity.User;
 import com.converge.repository.AgencyRepository;
 import com.converge.repository.AuditLogRepository;
+import com.converge.repository.AuthActionTokenRepository;
 import com.converge.repository.BrandRepository;
 import com.converge.repository.CreatorRepository;
 import com.converge.repository.ReelDeliverableRepository;
 import com.converge.repository.UserRepository;
 import com.converge.security.AuthRateLimitFilter;
+import com.converge.security.SharedRateLimitService;
 import com.converge.security.JwtService;
+import com.converge.v2.config.TokenCryptoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -107,6 +111,18 @@ class ServiceSecurityHardeningTest {
     }
 
     @Test
+    void tokenCryptoSupportsControlledKeyRotation() {
+        String oldKey = "old-creator-token-encryption-key-material-123456789";
+        String newKey = "new-creator-token-encryption-key-material-987654321";
+        TokenCryptoService oldCrypto = new TokenCryptoService(oldKey, "independent-jwt-secret-material");
+        TokenCryptoService.EncryptedToken oldCipher = oldCrypto.encrypt("instagram-secret-token");
+        TokenCryptoService rotatingCrypto = new TokenCryptoService(newKey, "independent-jwt-secret-material", oldKey, new MockEnvironment());
+        assertEquals("instagram-secret-token", rotatingCrypto.decrypt(oldCipher.ciphertext(), oldCipher.iv()));
+        TokenCryptoService.EncryptedToken newCipher = rotatingCrypto.encrypt("new-provider-token");
+        assertEquals("new-provider-token", rotatingCrypto.decrypt(newCipher.ciphertext(), newCipher.iv()));
+    }
+
+    @Test
     void dataSeederRequiresStrongBcryptHashInProductionAndGeneratesRandomLocally() {
         MockEnvironment prodEnv = new MockEnvironment().withProperty("RENDER", "true");
         when(userRepository.existsByEmailIgnoreCase("admin@converge.test")).thenReturn(false);
@@ -156,9 +172,10 @@ class ServiceSecurityHardeningTest {
 
     @Test
     void signupBlocksWorkspacePreTakeoverWithoutValidActivationToken() {
+        AuthActionTokenRepository actionTokens = mock(AuthActionTokenRepository.class);
         AuthService authService = new AuthService(
-                userRepository, brandRepository, passwordEncoder, jwtService, emailService,
-                "admin@converge.test", "test-google-client-id"
+                userRepository, brandRepository, null, null, actionTokens,
+                passwordEncoder, jwtService, emailService, "admin@converge.test", "test-google-client-id"
         );
 
         String validInviteToken = "super-secret-onboarding-token-123";
@@ -185,11 +202,17 @@ class ServiceSecurityHardeningTest {
             u.setId(UUID.randomUUID());
             return u;
         });
+        when(actionTokens.findByEmailIgnoreCaseAndPurposeAndConsumedAtIsNull("victim@brand.com", "EMAIL_VERIFY"))
+                .thenReturn(List.of());
+        when(actionTokens.save(any(AuthActionToken.class))).thenAnswer(inv -> inv.getArgument(0));
         Map<String, Object> res = authService.signup("Real Manager", "victim@brand.com", "ManagerPass123", validInviteToken);
-        assertNotNull(res.get("token"));
-        assertNull(brand.getActivationToken());
-        assertEquals("ACTIVE", brand.getStatus());
-        assertNotNull(brand.getManagerId());
+        assertEquals(true, res.get("verificationRequired"));
+        assertNull(res.get("token"));
+        assertEquals("PENDING", brand.getStatus());
+        org.mockito.ArgumentCaptor<User> savedUser = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedUser.capture());
+        assertEquals("PENDING_ONBOARDING", savedUser.getValue().getRole());
+        assertEquals(AuthService.sha256Hex(validInviteToken), savedUser.getValue().getPendingActivationTokenHash());
     }
 
     @Test
@@ -396,8 +419,9 @@ class ServiceSecurityHardeningTest {
         assertFalse(sanitizedSubject.contains("\n"));
         assertEquals("Subject  Bcc: evil@attacker.com Line", sanitizedSubject);
 
-        AuthRateLimitFilter filter = new AuthRateLimitFilter(2, 60_000L);
-        for (int i = 0; i < 2; i++) {
+        SharedRateLimitService sharedLimiter = new SharedRateLimitService(null, "jdbc:h2:mem:rate_limit_test");
+        AuthRateLimitFilter filter = new AuthRateLimitFilter(sharedLimiter);
+        for (int i = 0; i < 20; i++) {
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/login");
             req.setRemoteAddr("203.0.113.10");
             MockHttpServletResponse res = new MockHttpServletResponse();
@@ -409,5 +433,57 @@ class ServiceSecurityHardeningTest {
         MockHttpServletResponse blockedRes = new MockHttpServletResponse();
         filter.doFilter(blockedReq, blockedRes, new MockFilterChain());
         assertEquals(429, blockedRes.getStatus());
+
+        SharedRateLimitService accountLimiter = new SharedRateLimitService(null, "jdbc:h2:mem:account_rate_limit_test");
+        AuthRateLimitFilter accountFilter = new AuthRateLimitFilter(accountLimiter);
+        for (int i = 1; i <= 20; i++) {
+            MockHttpServletRequest req = loginRequest("198.51.100." + i, "target@example.com");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            accountFilter.doFilter(req, res, new MockFilterChain());
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest accountBlockedReq = loginRequest("198.51.100.99", "target@example.com");
+        MockHttpServletResponse accountBlockedRes = new MockHttpServletResponse();
+        accountFilter.doFilter(accountBlockedReq, accountBlockedRes, new MockFilterChain());
+        assertEquals(429, accountBlockedRes.getStatus());
+
+        SharedRateLimitService proxyLimiter = new SharedRateLimitService(null, "jdbc:h2:mem:trusted_proxy_rate_limit_test");
+        AuthRateLimitFilter proxyFilter = new AuthRateLimitFilter(proxyLimiter, "10.0.0.0/8");
+        for (int i = 1; i <= 20; i++) {
+            MockHttpServletRequest req = loginRequest("10.0.0." + i, "user" + i + "@example.com");
+            req.addHeader("X-Forwarded-For", "203.0.113.20, 10.1.2.3");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            proxyFilter.doFilter(req, res, new MockFilterChain());
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest forwardedBlockedReq = loginRequest("10.0.0.99", "another@example.com");
+        forwardedBlockedReq.addHeader("X-Forwarded-For", "203.0.113.20, 10.1.2.3");
+        MockHttpServletResponse forwardedBlockedRes = new MockHttpServletResponse();
+        proxyFilter.doFilter(forwardedBlockedReq, forwardedBlockedRes, new MockFilterChain());
+        assertEquals(429, forwardedBlockedRes.getStatus());
+    }
+
+    @Test
+    void dailyProviderBudgetIsAtomicAcrossGlobalAndWorkspaceCaps() {
+        SharedRateLimitService budgets = new SharedRateLimitService(null, "jdbc:h2:mem:provider_budget_test");
+
+        assertTrue(budgets.reserveProviderDaily("workspace-a", "YOUTUBE", 3, 10, 3));
+        // Workspace cap rejects this reservation. It must not consume global capacity.
+        assertFalse(budgets.reserveProviderDaily("workspace-a", "YOUTUBE", 1, 10, 3));
+        assertTrue(budgets.reserveProviderDaily("workspace-b", "YOUTUBE", 7, 10, 10));
+
+        SharedRateLimitService globalFirst = new SharedRateLimitService(null, "jdbc:h2:mem:provider_budget_global_test");
+        assertFalse(globalFirst.reserveProviderDaily("workspace-a", "INSTAGRAM", 6, 5, 10));
+        // A global-cap rejection must not consume the workspace budget either.
+        assertTrue(globalFirst.reserveProviderDaily("workspace-a", "INSTAGRAM", 5, 5, 5));
+    }
+
+    private static MockHttpServletRequest loginRequest(String remoteAddress, String email) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/login");
+        request.setRemoteAddr(remoteAddress);
+        request.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        request.setContent(("{\"email\":\"" + email + "\",\"password\":\"test-password\"}")
+                .getBytes(StandardCharsets.UTF_8));
+        return request;
     }
 }

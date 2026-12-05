@@ -53,7 +53,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> handleDataIntegrity(DataIntegrityViolationException ex) {
-        log.warn("Database constraint violation: {}", ex.getMostSpecificCause().getMessage());
+        log.warn("Database constraint violation ({})", ex.getMostSpecificCause().getClass().getSimpleName());
         return ResponseEntity.badRequest().body(Map.of("error", "Submitted record conflicts with an existing item or exceeds field constraints."));
     }
 
@@ -77,7 +77,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGeneric(Exception ex) {
-        log.error("Unhandled server exception", ex);
+        log.error("Unhandled server exception ({})", ex.getClass().getSimpleName());
         return ResponseEntity.internalServerError().body(Map.of("error", "An unexpected internal error occurred."));
     }
 }

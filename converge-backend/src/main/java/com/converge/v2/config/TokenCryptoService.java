@@ -24,16 +24,18 @@ public class TokenCryptoService {
     private static final int GCM_TAG_BITS = 128;
 
     private final SecretKeySpec keySpec;
+    private final SecretKeySpec previousKeySpec;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public TokenCryptoService(String explicitKey, String jwtSecret) {
-        this(explicitKey, jwtSecret, null);
+        this(explicitKey, jwtSecret, "", null);
     }
 
     @Autowired
     public TokenCryptoService(
             @Value("${app.crypto.token-key:}") String explicitKey,
             @Value("${app.jwt.secret:}") String jwtSecret,
+            @Value("${app.crypto.token-key-previous:}") String previousKey,
             Environment environment) {
         String material = (explicitKey != null && !explicitKey.isBlank())
                 ? explicitKey.trim()
@@ -41,7 +43,18 @@ public class TokenCryptoService {
         if ((explicitKey == null || explicitKey.isBlank()) && ConvergeApplication.isHostedProduction(environment)) {
             throw new IllegalStateException("TOKEN_ENCRYPTION_KEY must be configured in production and must be independent from JWT_SECRET.");
         }
+        if (ConvergeApplication.isHostedProduction(environment)) {
+            if (explicitKey.trim().getBytes(StandardCharsets.UTF_8).length < 32) {
+                throw new IllegalStateException("TOKEN_ENCRYPTION_KEY must contain at least 32 UTF-8 bytes in production.");
+            }
+            if (jwtSecret != null && !jwtSecret.isBlank()
+                    && MessageDigest.isEqual(explicitKey.trim().getBytes(StandardCharsets.UTF_8), jwtSecret.trim().getBytes(StandardCharsets.UTF_8))) {
+                throw new IllegalStateException("TOKEN_ENCRYPTION_KEY must be independent from JWT_SECRET.");
+            }
+        }
         this.keySpec = new SecretKeySpec(sha256(material), "AES");
+        this.previousKeySpec = previousKey != null && !previousKey.isBlank()
+                ? new SecretKeySpec(sha256(previousKey.trim()), "AES") : null;
     }
 
     public record EncryptedToken(byte[] ciphertext, byte[] iv) {}
@@ -65,13 +78,21 @@ public class TokenCryptoService {
             return null;
         }
         try {
-            Cipher cipher = Cipher.getInstance(ALGO);
-            cipher.init(Cipher.DECRYPT_MODE, keySpec, new GCMParameterSpec(GCM_TAG_BITS, iv));
-            byte[] plain = cipher.doFinal(ciphertext);
-            return new String(plain, StandardCharsets.UTF_8);
+            try {
+                return decryptWith(keySpec, ciphertext, iv);
+            } catch (Exception primaryFailure) {
+                if (previousKeySpec == null) throw primaryFailure;
+                return decryptWith(previousKeySpec, ciphertext, iv);
+            }
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to decrypt OAuth token.", ex);
         }
+    }
+
+    private static String decryptWith(SecretKeySpec key, byte[] ciphertext, byte[] iv) throws Exception {
+        Cipher cipher = Cipher.getInstance(ALGO);
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+        return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
     }
 
     private static byte[] sha256(String input) {

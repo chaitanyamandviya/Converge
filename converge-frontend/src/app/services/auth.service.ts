@@ -1,6 +1,6 @@
 import { Injectable, NgZone, OnDestroy, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, from, map, of, switchMap, tap, throwError } from 'rxjs';
+import { Observable, catchError, finalize, from, map, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 
 export type AccountPersona = 'BRAND' | 'AGENCY';
 
@@ -15,8 +15,20 @@ export interface AuthUser {
 
 export interface AuthResponse {
   token: string;
+  refreshToken?: string;
   user: AuthUser;
 }
+
+export interface VerificationRequired {
+  verificationRequired: true;
+  message: string;
+}
+
+export type AdminMfaGate =
+  | { mfaSetupRequired: true; setupToken: string; manualSecret: string; otpauthUri: string; message: string }
+  | { mfaRequired: true; challengeToken: string; message: string };
+
+export type AuthResult = AuthResponse | VerificationRequired | AdminMfaGate;
 
 interface ActiveTabRecord {
   email: string;
@@ -24,6 +36,7 @@ interface ActiveTabRecord {
 }
 
 const SESSION_TOKEN_KEY = 'converge_token';
+const SESSION_REFRESH_TOKEN_KEY = 'converge_refresh_token';
 const SESSION_USER_KEY = 'converge_user';
 const SESSION_TAB_ID_KEY = 'converge_tab_id';
 const LOGIN_SYNC_PENDING_KEY = 'converge_login_sync_pending';
@@ -38,6 +51,7 @@ const ALLOWED_ROLES = new Set<AuthUser['role']>(['SYSTEM_ADMIN', 'BRAND_MANAGER'
 export class AuthService implements OnDestroy {
   private readonly ngZone = inject(NgZone);
   private readonly apiBase = '/api/auth';
+  private refreshInFlight: Observable<AuthResponse> | null = null;
   private readonly runtimeId = this.createUniqueId();
   private readonly tabId = this.loadOrCreateTabId();
   private channel: BroadcastChannel | null = null;
@@ -399,7 +413,7 @@ export class AuthService implements OnDestroy {
     token?: string,
     accountType?: AccountPersona,
     workspaceName?: string
-  ): Observable<AuthResponse> {
+  ): Observable<AuthResponse | VerificationRequired> {
     const payload: Record<string, string> = { name, email, password };
     if (token && token.trim()) {
       payload['token'] = token.trim();
@@ -411,19 +425,19 @@ export class AuthService implements OnDestroy {
       payload['workspaceName'] = workspaceName.trim();
     }
     return this.ensureSessionSlotAvailable(email).pipe(
-      switchMap(() => this.http.post<AuthResponse>(`${this.apiBase}/signup`, payload)),
-      switchMap(res => this.acceptAuthResponse(res))
+      switchMap(() => this.http.post<AuthResponse | VerificationRequired>(`${this.apiBase}/signup`, payload)),
+      switchMap(res => 'verificationRequired' in res ? of(res) : this.acceptAuthResponse(res))
     );
   }
 
-  login(email: string, password: string, accountType?: AccountPersona): Observable<AuthResponse> {
+  login(email: string, password: string, accountType?: AccountPersona): Observable<AuthResponse | AdminMfaGate> {
     const payload: Record<string, string> = { email, password };
     if (accountType) {
       payload['accountType'] = accountType;
     }
     return this.ensureSessionSlotAvailable(email).pipe(
-      switchMap(() => this.http.post<AuthResponse>(`${this.apiBase}/login`, payload)),
-      switchMap(res => this.acceptAuthResponse(res))
+      switchMap(() => this.http.post<AuthResponse | AdminMfaGate>(`${this.apiBase}/login`, payload)),
+      switchMap(res => this.isAdminMfaGate(res) ? of(res) : this.acceptAuthResponse(res))
     );
   }
 
@@ -437,15 +451,31 @@ export class AuthService implements OnDestroy {
     accountType?: AccountPersona;
     workspaceName?: string;
     mode?: 'signin' | 'signup';
-  }): Observable<AuthResponse> {
+  }): Observable<AuthResponse | AdminMfaGate> {
     if (this.isAuthenticated()) {
       return throwError(() => ({
         error: { error: `You are already signed in as ${this.currentUser()?.email} in this tab. Sign out first to switch accounts.` }
       }));
     }
-    return this.http.post<AuthResponse>(`${this.apiBase}/google`, payload).pipe(
+    return this.http.post<AuthResponse | AdminMfaGate>(`${this.apiBase}/google`, payload).pipe(
+      switchMap(res => this.isAdminMfaGate(res) ? of(res) : this.acceptAuthResponse(res))
+    );
+  }
+
+  completeAdminMfaSetup(setupToken: string, code: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiBase}/mfa/setup/confirm`, { setupToken, code }).pipe(
       switchMap(res => this.acceptAuthResponse(res))
     );
+  }
+
+  completeAdminMfaLogin(challengeToken: string, code: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiBase}/mfa/login/verify`, { challengeToken, code }).pipe(
+      switchMap(res => this.acceptAuthResponse(res))
+    );
+  }
+
+  private isAdminMfaGate(res: AuthResponse | AdminMfaGate): res is AdminMfaGate {
+    return 'mfaRequired' in res || 'mfaSetupRequired' in res;
   }
 
   completeOnboarding(accountType: AccountPersona, workspaceName: string): Observable<AuthResponse> {
@@ -475,11 +505,39 @@ export class AuthService implements OnDestroy {
     return this.http.post<{ message: string }>(`${this.apiBase}/forgot-password`, { email });
   }
 
+  verifyEmail(token: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiBase}/verify-email`, { token }).pipe(
+      switchMap(res => this.acceptAuthResponse(res))
+    );
+  }
+
+  resetPassword(token: string, password: string): Observable<{ passwordReset: boolean; message: string }> {
+    return this.http.post<{ passwordReset: boolean; message: string }>(`${this.apiBase}/reset-password`, { token, password });
+  }
+
+  hasRefreshToken(): boolean {
+    return typeof sessionStorage !== 'undefined' && !!sessionStorage.getItem(SESSION_REFRESH_TOKEN_KEY);
+  }
+
+  refreshSession(): Observable<AuthResponse> {
+    if (this.refreshInFlight) return this.refreshInFlight;
+    const refreshToken = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SESSION_REFRESH_TOKEN_KEY) : null;
+    if (!refreshToken) return throwError(() => new Error('Refresh token unavailable'));
+    this.refreshInFlight = this.http.post<AuthResponse>(`${this.apiBase}/refresh`, { refreshToken }).pipe(
+      tap(res => this.persistAuth(res)),
+      finalize(() => { this.refreshInFlight = null; }),
+      shareReplay({ bufferSize: 1, refCount: false })
+    );
+    return this.refreshInFlight;
+  }
+
   logout(): void {
-    this.clearTabStorage();
-    this.unregisterTabPresence();
-    this.serverVerifiedThisLoad = false;
-    this.currentUser.set(null);
+    const token = this.token;
+    if (token) {
+      this.http.post(`${this.apiBase}/logout`, {}).pipe(finalize(() => this.clearLocalSession())).subscribe({ error: () => {} });
+      return;
+    }
+    this.clearLocalSession();
   }
 
   shouldAutoSyncBrandOnVisit(brandId: string): boolean {
@@ -519,6 +577,7 @@ export class AuthService implements OnDestroy {
   private clearTabStorage(): void {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      sessionStorage.removeItem(SESSION_REFRESH_TOKEN_KEY);
       sessionStorage.removeItem(SESSION_USER_KEY);
       this.clearLoginSyncTracking();
     }
@@ -527,6 +586,7 @@ export class AuthService implements OnDestroy {
   private persistAuth(res: AuthResponse): void {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.setItem(SESSION_TOKEN_KEY, res.token);
+      if (res.refreshToken) sessionStorage.setItem(SESSION_REFRESH_TOKEN_KEY, res.refreshToken);
       sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(res.user));
       this.clearLoginSyncTracking();
       sessionStorage.setItem(LOGIN_SYNC_PENDING_KEY, '1');
@@ -534,5 +594,12 @@ export class AuthService implements OnDestroy {
     this.serverVerifiedThisLoad = true;
     this.currentUser.set(res.user);
     this.registerTabPresence(res.user.email);
+  }
+
+  private clearLocalSession(): void {
+    this.clearTabStorage();
+    this.unregisterTabPresence();
+    this.serverVerifiedThisLoad = false;
+    this.currentUser.set(null);
   }
 }

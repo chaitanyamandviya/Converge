@@ -75,13 +75,11 @@ public class YouTubeIngestionAdapter implements PlatformIngestionAdapter {
         }
 
         UriComponentsBuilder channelQuery = UriComponentsBuilder.fromUriString(properties.getBaseUrl() + "/channels")
-                .queryParam("part", "contentDetails")
-                .queryParam("key", properties.getApiKey());
+                .queryParam("part", "contentDetails");
         if (handle.matches("^UC[A-Za-z0-9_-]{20,}$")) channelQuery.queryParam("id", handle);
         else channelQuery.queryParam("forHandle", handle);
 
-        Map<String, Object> channelBody = restClient.get().uri(channelQuery.build().encode().toUri())
-                .retrieve().body(Map.class);
+        Map<String, Object> channelBody = youtubeGet(channelQuery.build().encode().toUri());
         if (channelBody == null || !(channelBody.get("items") instanceof List<?> channels) || channels.isEmpty()) {
             return List.of();
         }
@@ -101,11 +99,9 @@ public class YouTubeIngestionAdapter implements PlatformIngestionAdapter {
             UriComponentsBuilder itemsQuery = UriComponentsBuilder.fromUriString(properties.getBaseUrl() + "/playlistItems")
                     .queryParam("part", "snippet,contentDetails")
                     .queryParam("playlistId", uploadsId)
-                    .queryParam("maxResults", pageSize)
-                    .queryParam("key", properties.getApiKey());
+                    .queryParam("maxResults", pageSize);
             if (pageToken != null && !pageToken.isBlank()) itemsQuery.queryParam("pageToken", pageToken);
-            Map<String, Object> page = restClient.get().uri(itemsQuery.build().encode().toUri())
-                    .retrieve().body(Map.class);
+            Map<String, Object> page = youtubeGet(itemsQuery.build().encode().toUri());
             if (page == null || !(page.get("items") instanceof List<?> items) || items.isEmpty()) break;
 
             for (Object itemObj : items) {
@@ -144,14 +140,20 @@ public class YouTubeIngestionAdapter implements PlatformIngestionAdapter {
     }
 
     @SuppressWarnings("unchecked")
+    private Map<String, Object> youtubeGet(URI uri) {
+        return restClient.get().uri(uri)
+                .header("x-goog-api-key", properties.getApiKey())
+                .retrieve().body(Map.class);
+    }
+
+    @SuppressWarnings("unchecked")
     private Map<String, Object> validateChannelHandleUncached(String handle) {
         UriComponentsBuilder query = UriComponentsBuilder.fromUriString(properties.getBaseUrl() + "/channels")
-                .queryParam("part", "snippet,statistics")
-                .queryParam("key", properties.getApiKey());
+                .queryParam("part", "snippet,statistics");
         if (handle.matches("^UC[A-Za-z0-9_-]{20,}$")) query.queryParam("id", handle);
         else query.queryParam("forHandle", handle);
         try {
-            Map<String, Object> body = restClient.get().uri(query.build().encode().toUri()).retrieve().body(Map.class);
+            Map<String, Object> body = youtubeGet(query.build().encode().toUri());
             if (body == null || !(body.get("items") instanceof List<?> items) || items.isEmpty()
                     || !(items.get(0) instanceof Map<?, ?> channel)) {
                 throw new IllegalArgumentException("No YouTube channel was found for that handle or channel ID.");
@@ -278,11 +280,10 @@ public class YouTubeIngestionAdapter implements PlatformIngestionAdapter {
             URI uri = UriComponentsBuilder.fromUriString(properties.getBaseUrl() + "/videos")
                     .queryParam("part", "snippet,contentDetails,statistics")
                     .queryParam("id", joined)
-                    .queryParam("key", properties.getApiKey())
                     .build(true)
                     .toUri();
             try {
-                Map<String, Object> body = restClient.get().uri(uri).retrieve().body(Map.class);
+                Map<String, Object> body = youtubeGet(uri);
                 if (body != null && body.get("items") instanceof List<?> items) {
                     for (Object obj : items) {
                         if (obj instanceof Map<?, ?> item) {
@@ -309,17 +310,17 @@ public class YouTubeIngestionAdapter implements PlatformIngestionAdapter {
                 boolean quota = ex.getStatusCode().value() == 403 || ex.getStatusCode().value() == 429;
                 String state = quota ? "RATE_LIMITED" : "NOT_FOUND";
                 String code = quota ? "YT_QUOTA_EXCEEDED" : "YT_API_ERROR";
-                log.warn("YouTube batch fetch failed ({}): {}", ex.getStatusCode(), ex.getMessage());
+                log.warn("YouTube batch fetch failed with HTTP status {}", ex.getStatusCode().value());
                 for (String vid : chunk) {
                     for (V2Deliverable d : byVideoId.getOrDefault(vid, List.of())) {
                         results.put(d.getId(), MediaMetricsResult.failure(state, code, "YouTube API returned HTTP " + ex.getStatusCode().value()));
                     }
                 }
             } catch (Exception ex) {
-                log.warn("YouTube batch network error: {}", ex.getMessage());
+                log.warn("YouTube batch network error ({})", ex.getClass().getSimpleName());
                 for (String vid : chunk) {
                     for (V2Deliverable d : byVideoId.getOrDefault(vid, List.of())) {
-                        results.put(d.getId(), MediaMetricsResult.failure("RATE_LIMITED", "YT_NETWORK_ERROR", ex.getMessage()));
+                        results.put(d.getId(), MediaMetricsResult.failure("RATE_LIMITED", "YT_NETWORK_ERROR", "YouTube metrics are temporarily unavailable. Please try again."));
                     }
                 }
             }

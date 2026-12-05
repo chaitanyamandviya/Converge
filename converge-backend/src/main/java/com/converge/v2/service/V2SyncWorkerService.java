@@ -7,6 +7,7 @@ import com.converge.v2.ingestion.R2MediaService;
 import com.converge.v2.ingestion.YouTubeIngestionAdapter;
 import com.converge.v2.repository.*;
 import com.converge.service.CaptionLanguageSafety;
+import com.converge.security.SharedRateLimitService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +16,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -35,11 +38,20 @@ public class V2SyncWorkerService {
     private final YouTubeIngestionAdapter ytAdapter;
     private final InstagramIngestionAdapter igAdapter;
     private final R2MediaService r2Media;
+    private final SharedRateLimitService providerBudgets;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final String workerId = "worker-" + UUID.randomUUID().toString().substring(0, 8);
 
     @Value("${app.v2.sync-worker.enabled:true}")
     private boolean workerEnabled = true;
+    @Value("${app.external-api.youtube-daily-global-budget-units:8500}")
+    private int youtubeGlobalDailyBudget = 8500;
+    @Value("${app.external-api.youtube-daily-workspace-budget-units:2500}")
+    private int youtubeWorkspaceDailyBudget = 2500;
+    @Value("${app.external-api.instagram-daily-global-request-budget:10000}")
+    private int instagramGlobalDailyBudget = 10000;
+    @Value("${app.external-api.instagram-daily-workspace-request-budget:3000}")
+    private int instagramWorkspaceDailyBudget = 3000;
 
     public V2SyncWorkerService(
             V2SyncJobRepository syncJobRepo,
@@ -49,7 +61,8 @@ public class V2SyncWorkerService {
             V2MetricSnapshotRepository snapshotRepo,
             YouTubeIngestionAdapter ytAdapter,
             InstagramIngestionAdapter igAdapter,
-            R2MediaService r2Media) {
+            R2MediaService r2Media,
+            SharedRateLimitService providerBudgets) {
         this.syncJobRepo = syncJobRepo;
         this.deliverableRepo = deliverableRepo;
         this.socialAccountRepo = socialAccountRepo;
@@ -58,10 +71,12 @@ public class V2SyncWorkerService {
         this.ytAdapter = ytAdapter;
         this.igAdapter = igAdapter;
         this.r2Media = r2Media;
+        this.providerBudgets = providerBudgets;
     }
 
     public V2SyncJob enqueueDeliverableSync(V2Deliverable d, int priority) {
-        if (syncJobRepo.existsByTargetIdAndJobTypeAndStatusIn(d.getId(), "SYNC_DELIVERABLE", List.of("PENDING", "RUNNING"))) {
+        if (syncJobRepo.existsByTargetIdAndJobTypeAndStatusIn(
+                d.getId(), "SYNC_DELIVERABLE", List.of("PENDING", "RUNNING", "RETRY_WAIT"))) {
             return null;
         }
         String provider = "YOUTUBE".equalsIgnoreCase(d.getPlatform()) ? "YOUTUBE" : "INSTAGRAM_BD";
@@ -91,7 +106,7 @@ public class V2SyncWorkerService {
             processProviderBatch("INSTAGRAM_OAUTH", 10);
             processProviderBatch("INSTAGRAM_BD", 10);
         } catch (Exception ex) {
-            log.warn("V2 sync worker cycle error: {}", ex.getMessage());
+            log.warn("V2 sync worker cycle error ({})", ex.getClass().getSimpleName());
         } finally {
             running.set(false);
         }
@@ -107,6 +122,16 @@ public class V2SyncWorkerService {
             if (enqueueDeliverableSync(d, 3) != null) count++;
         }
         return count;
+    }
+
+    /** Reserve provider API usage for foreground account browsing and validation. */
+    public boolean reserveProviderDailyBudget(UUID workspaceId, String provider, int units) {
+        if (workspaceId == null || provider == null) return false;
+        String normalized = provider.toUpperCase(Locale.ROOT);
+        int globalBudget = "YOUTUBE".equals(normalized) ? youtubeGlobalDailyBudget : instagramGlobalDailyBudget;
+        int workspaceBudget = "YOUTUBE".equals(normalized) ? youtubeWorkspaceDailyBudget : instagramWorkspaceDailyBudget;
+        return providerBudgets.reserveProviderDaily(
+                workspaceId.toString(), normalized, units, globalBudget, workspaceBudget);
     }
 
     public int processProviderBatch(String provider, int limit) {
@@ -136,24 +161,73 @@ public class V2SyncWorkerService {
         }
 
         PlatformIngestionAdapter adapter = "YOUTUBE".equals(provider) ? ytAdapter : igAdapter;
-        Map<UUID, PlatformIngestionAdapter.MediaMetricsResult> results = adapter.fetchBatchMedia(deliverables, accounts);
-
+        Map<UUID, List<V2SyncJob>> jobsByWorkspace = new LinkedHashMap<>();
         for (V2SyncJob job : jobs) {
-            V2Deliverable d = delivById.get(job.getTargetId());
-            if (d == null) {
+            V2Deliverable deliverable = delivById.get(job.getTargetId());
+            if (deliverable == null) {
                 job.setStatus("DONE");
+            } else {
+                jobsByWorkspace.computeIfAbsent(deliverable.getWorkspaceId(), ignored -> new ArrayList<>()).add(job);
+            }
+        }
+
+        for (Map.Entry<UUID, List<V2SyncJob>> workspaceBatch : jobsByWorkspace.entrySet()) {
+            UUID workspaceId = workspaceBatch.getKey();
+            List<V2SyncJob> workspaceJobs = workspaceBatch.getValue();
+            List<V2Deliverable> workspaceDeliverables = workspaceJobs.stream()
+                    .map(job -> delivById.get(job.getTargetId())).filter(Objects::nonNull).toList();
+            String budgetProvider = "YOUTUBE".equals(provider) ? "YOUTUBE" : "INSTAGRAM";
+            int estimatedUnits = estimateProviderUnits(budgetProvider, workspaceDeliverables);
+            if (!reserveProviderDailyBudget(workspaceId, budgetProvider, estimatedUnits)) {
+                Instant retryAt = LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(300);
+                for (V2SyncJob job : workspaceJobs) {
+                    V2Deliverable d = delivById.get(job.getTargetId());
+                    d.setSyncState("RATE_LIMITED");
+                    d.setSyncErrorCode("DAILY_API_BUDGET_EXHAUSTED");
+                    d.setSyncErrorDetail("This workspace reached its daily provider data budget. Sync will retry after the daily reset.");
+                    d.setNextSyncAt(retryAt);
+                    deliverableRepo.save(d);
+                    job.setStatus("RETRY_WAIT");
+                    job.setLastError("DAILY_API_BUDGET_EXHAUSTED");
+                    job.setNextRunAt(retryAt);
+                    job.setLockedAt(null);
+                    job.setLockedBy(null);
+                }
+                syncJobRepo.saveAll(workspaceJobs);
                 continue;
             }
-            PlatformIngestionAdapter.MediaMetricsResult res = results.get(d.getId());
-            if (res == null) {
-                job.setStatus("DONE");
-                continue;
+            Set<UUID> workspaceAccountIds = workspaceDeliverables.stream().map(V2Deliverable::getSocialAccountId)
+                    .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+            Map<UUID, V2CreatorSocialAccount> workspaceAccounts = new HashMap<>();
+            workspaceAccountIds.forEach(id -> {
+                V2CreatorSocialAccount account = accounts.get(id);
+                if (account != null) workspaceAccounts.put(id, account);
+            });
+            Map<UUID, PlatformIngestionAdapter.MediaMetricsResult> results = adapter.fetchBatchMedia(workspaceDeliverables, workspaceAccounts);
+            for (V2SyncJob job : workspaceJobs) {
+                V2Deliverable d = delivById.get(job.getTargetId());
+                PlatformIngestionAdapter.MediaMetricsResult res = results.get(d.getId());
+                if (res == null) {
+                    job.setStatus("DONE");
+                    continue;
+                }
+                applyResult(d, res, job);
+                deliverableRepo.save(d);
             }
-            applyResult(d, res, job);
-            deliverableRepo.save(d);
+            syncJobRepo.saveAll(workspaceJobs);
         }
         syncJobRepo.saveAll(jobs);
         return jobs.size();
+    }
+
+    private static int estimateProviderUnits(String provider, List<V2Deliverable> deliverables) {
+        if ("YOUTUBE".equals(provider)) {
+            long uniqueIds = deliverables.stream().map(V2Deliverable::getShortcodeOrVideoId)
+                    .filter(id -> id != null && !id.isBlank()).distinct().count();
+            return (int) Math.max(1, Math.ceil(uniqueIds / 50.0));
+        }
+        // Public lookup and private insight paths typically make multiple Graph calls per post.
+        return Math.max(1, deliverables.size() * 3);
     }
 
     private List<V2SyncJob> claimJobs(String provider, int limit) {

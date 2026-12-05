@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,9 +20,14 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.mockito.ArgumentCaptor;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -57,11 +63,15 @@ class TenantDecouplingAndCollaborationIntegrationTest {
     @Autowired private DeliverableShareRepository deliverableShareRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtService jwtService;
+    @Autowired private AdminMfaService adminMfaService;
+    @MockBean private EmailService emailService;
 
     private String adminToken;
+    private String lastRefreshToken;
 
     @BeforeEach
     void cleanDb() {
+        reset(emailService);
         deliverableShareRepository.deleteAll();
         campaignShareRepository.deleteAll();
         linkRepository.deleteAll();
@@ -87,33 +97,13 @@ class TenantDecouplingAndCollaborationIntegrationTest {
 
     @Test
     void strictSinglePersonaLoginEnforcedAndSystemAdminBypasses() throws Exception {
-        // Brand self-serve signup
-        mockMvc.perform(post("/api/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "Brand Owner",
-                                "email", "owner@brandsolo.test",
-                                "password", "StrongPass123",
-                                "accountType", "BRAND",
-                                "workspaceName", "Brand Solo Labs"
-                        ))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.role").value("BRAND_MANAGER"))
-                .andExpect(jsonPath("$.user.accountType").value("BRAND"));
-
-        // Agency self-serve signup (zero brands linked!)
-        mockMvc.perform(post("/api/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "Agency Lead",
-                                "email", "lead@agencysolo.test",
-                                "password", "StrongPass123",
-                                "accountType", "AGENCY",
-                                "workspaceName", "Prism Talent Studio"
-                        ))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.role").value("AGENCY_MANAGER"))
-                .andExpect(jsonPath("$.user.accountType").value("AGENCY"));
+        // Accounts with a requested workspace are activated only after email verification.
+        String brandToken = signupAndGetToken("Brand Owner", "owner@brandsolo.test", "BRAND", "Brand Solo Labs");
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + brandToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("BRAND_MANAGER"));
+        String agencyToken = signupAndGetToken("Agency Lead", "lead@agencysolo.test", "AGENCY", "Prism Talent Studio");
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + agencyToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("AGENCY_MANAGER"));
 
         // Brand trying to login on AGENCY tab -> 409 Conflict with registeredAccountType=BRAND
         mockMvc.perform(post("/api/auth/login")
@@ -137,8 +127,8 @@ class TenantDecouplingAndCollaborationIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.registeredAccountType").value("AGENCY"));
 
-        // System Admin can sign in regardless of tab (BRAND or AGENCY)
-        mockMvc.perform(post("/api/auth/login")
+        // System Admin must enroll an authenticator before receiving any access token.
+        MvcResult setupRequired = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "email", "collabadmin@converge.test",
@@ -146,24 +136,111 @@ class TenantDecouplingAndCollaborationIntegrationTest {
                                 "accountType", "AGENCY"
                         ))))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mfaSetupRequired").value(true))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andReturn();
+        JsonNode setup = objectMapper.readTree(setupRequired.getResponse().getContentAsString());
+        String secret = setup.path("manualSecret").asText();
+        String setupToken = setup.path("setupToken").asText();
+        String code = adminMfaService.codeAt(secret, java.time.Instant.now().getEpochSecond() / 30);
+        MvcResult setupComplete = mockMvc.perform(post("/api/auth/mfa/setup/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("setupToken", setupToken, "code", code))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("SYSTEM_ADMIN"))
+                .andReturn();
+        assertFalse(objectMapper.readTree(setupComplete.getResponse().getContentAsString()).path("token").asText().isBlank());
+
+        MvcResult challenge = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "collabadmin@converge.test", "password", "AdminPass123!"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mfaRequired").value(true))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andReturn();
+        String challengeToken = objectMapper.readTree(challenge.getResponse().getContentAsString()).path("challengeToken").asText();
+        code = adminMfaService.codeAt(secret, java.time.Instant.now().getEpochSecond() / 30);
+        mockMvc.perform(post("/api/auth/mfa/login/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("challengeToken", challengeToken, "code", code))))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.role").value("SYSTEM_ADMIN"));
+    }
+
+    @Test
+    void refreshTokensRotateAndReplayRevokesTheSession() throws Exception {
+        String firstAccess = signupAndGetToken("Rotate User", "rotate@brand.test", "BRAND", "Rotate Brand");
+        String firstRefresh = lastRefreshToken;
+        MvcResult rotated = mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", firstRefresh))))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode session = objectMapper.readTree(rotated.getResponse().getContentAsString());
+        String secondAccess = session.path("token").asText();
+        String secondRefresh = session.path("refreshToken").asText();
+        assertFalse(secondRefresh.isBlank());
+        assertNotEquals(firstRefresh, secondRefresh);
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + secondAccess))
+                .andExpect(status().isOk());
+
+        // A used refresh token replay revokes the current token version and all outstanding refresh tokens.
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", firstRefresh))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + secondAccess))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", secondRefresh))))
+                .andExpect(status().isBadRequest());
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", "rotate@brand.test", "password", "StrongPass123"))))
+                .andExpect(status().isOk()).andReturn();
+        String loginToken = objectMapper.readTree(login.getResponse().getContentAsString()).path("token").asText();
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + loginToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + loginToken))
+                .andExpect(status().isUnauthorized());
+        assertFalse(firstAccess.isBlank());
+    }
+
+    @Test
+    void passwordSignupRequiresVerifiedSingleUseEmailToken() throws Exception {
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Verify User", "email", "verify@brand.test", "password", "StrongPass123"))))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.verificationRequired").value(true));
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", "verify@brand.test", "password", "StrongPass123"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", "wrong-token"))))
+                .andExpect(status().isBadRequest());
+        ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendEmailVerification(eq("verify@brand.test"), anyString(), token.capture());
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", token.getValue()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.verified").value(true));
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", token.getValue()))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
     void standaloneAgencyOperatesCompletelySoloWithPublicReports() throws Exception {
         // Sign up standalone agency with ZERO brands in DB
-        MvcResult signupRes = mockMvc.perform(post("/api/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "Solo Agency Ops",
-                                "email", "solo@talenthouse.test",
-                                "password", "StrongPass123",
-                                "accountType", "AGENCY",
-                                "workspaceName", "Talent House Solo"
-                        ))))
-                .andExpect(status().isOk())
-                .andReturn();
-        String agencyToken = objectMapper.readTree(signupRes.getResponse().getContentAsString()).get("token").asText();
+        String agencyToken = signupAndGetToken(
+                "Solo Agency Ops", "solo@talenthouse.test", "AGENCY", "Talent House Solo");
 
         // List standalone agency workspace
         MvcResult listRes = mockMvc.perform(get("/api/agencies")
@@ -461,7 +538,7 @@ class TenantDecouplingAndCollaborationIntegrationTest {
     }
 
     private String signupAndGetToken(String name, String email, String accountType, String workspaceName) throws Exception {
-        MvcResult res = mockMvc.perform(post("/api/auth/signup")
+        mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", name,
@@ -470,8 +547,17 @@ class TenantDecouplingAndCollaborationIntegrationTest {
                                 "accountType", accountType,
                                 "workspaceName", workspaceName
                         ))))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.verificationRequired").value(true));
+        ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendEmailVerification(eq(email), anyString(), token.capture());
+        MvcResult verified = mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", token.getValue()))))
                 .andExpect(status().isOk())
                 .andReturn();
-        return objectMapper.readTree(res.getResponse().getContentAsString()).get("token").asText();
+        JsonNode auth = objectMapper.readTree(verified.getResponse().getContentAsString());
+        lastRefreshToken = auth.path("refreshToken").asText();
+        return auth.path("token").asText();
     }
 }

@@ -8,7 +8,7 @@ RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
 RUN ./mvnw dependency:go-offline -B
 
 COPY src/ src/
-RUN ./mvnw clean package -DskipTests -B
+RUN ./mvnw clean verify -B
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

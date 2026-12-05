@@ -5,6 +5,8 @@ import com.converge.entity.ReelDeliverable;
 import com.converge.security.JwtService;
 import com.converge.service.BrandService;
 import com.converge.service.InstagramGraphService;
+import com.converge.service.CreatorTokenVault;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +22,8 @@ public class InstagramController {
     private final InstagramGraphService instagramGraphService;
     private final BrandService brandService;
     private final JwtService jwtService;
+    @Autowired(required = false)
+    private CreatorTokenVault creatorTokenVault;
 
     public InstagramController(
             InstagramGraphService instagramGraphService,
@@ -60,7 +64,7 @@ public class InstagramController {
         requireAuthenticated(auth);
         if (creatorId != null) {
             Creator c = brandService.requireCreatorAccess(creatorId, auth);
-            String token = c.isIgConnected() ? c.getIgAccessToken() : null;
+            String token = c.isIgConnected() && creatorTokenVault != null ? creatorTokenVault.read(c) : null;
             return instagramGraphService.fetchRecentMedia(c.getHandle(), limit, token);
         }
         return instagramGraphService.fetchRecentMedia(handle, limit, null);

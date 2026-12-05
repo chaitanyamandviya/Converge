@@ -14,6 +14,7 @@ public interface CreatorRepository extends JpaRepository<Creator, UUID> {
     Optional<Creator> findByBrandIdAndHandleIgnoreCase(UUID brandId, String handle);
     Optional<Creator> findByAgencyIdAndHandleIgnoreCase(UUID agencyId, String handle);
     List<Creator> findByHandleIgnoreCase(String handle);
+    List<Creator> findByIgAccessTokenIsNotNullAndIgAccessTokenNotLike(String pattern);
     List<Creator> findByAgencyId(UUID agencyId);
     long countByBrandId(UUID brandId);
     long countByAgencyId(UUID agencyId);

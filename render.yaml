@@ -1,0 +1,44 @@
+# This Blueprint intentionally creates only the isolated staging API.
+# The existing production service is not managed or changed by this file.
+services:
+  - type: web
+    name: converge-staging-api
+    runtime: docker
+    rootDir: converge-backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    branch: codex/converge-staging
+    plan: free
+    healthCheckPath: /api/health/ready
+    autoDeployTrigger: commit
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: staging
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_USERNAME
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: FRONTEND_URL
+        value: https://codex-converge-staging.converge-etp.pages.dev
+      - key: CORS_INCLUDE_PRODUCTION_ORIGINS
+        value: "false"
+      - key: ALLOW_H2_FALLBACK
+        value: "false"
+      - key: JPA_DDL_AUTO
+        value: validate
+      - key: FLYWAY_ENABLED
+        value: "true"
+      - key: V2_SYNC_WORKER_ENABLED
+        value: "false"
+      - key: INSTAGRAM_AUTO_SYNC_ENABLED
+        value: "false"
+      - key: INSTAGRAM_CREATOR_MARKETPLACE_ENABLED
+        value: "false"

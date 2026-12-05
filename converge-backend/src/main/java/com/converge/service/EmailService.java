@@ -217,50 +217,40 @@ public class EmailService {
         return sendEmail(toEmail, toName, cleanBrand + " Workspace is Ready on Converge", html);
     }
 
-    public boolean sendPasswordResetEmail(String toEmail, String toName) {
-        String signInUrl = buildAuthUrl("signin", toEmail);
-        String onboardUrl = buildAuthUrl("signup", toEmail);
+    public boolean sendEmailVerification(String toEmail, String toName, String token) {
+        return sendAccountActionEmail(toEmail, toName, "Verify your email address",
+                buildAuthActionUrl("verify", token), "Verify your Converge email", "Verify email");
+    }
 
+    public boolean sendPasswordResetEmail(String toEmail, String toName, String token) {
+        return sendAccountActionEmail(toEmail, toName, "Reset your password",
+                buildAuthActionUrl("reset", token), "Reset your Converge password", "Reset password");
+    }
+
+    private boolean sendAccountActionEmail(String toEmail, String toName, String heading, String actionUrl,
+                                           String subject, String buttonLabel) {
         String safeName = HtmlUtils.htmlEscape(toName != null && !toName.isBlank() ? toName : "there");
-
+        String safeHeading = HtmlUtils.htmlEscape(heading);
+        String safeUrl = HtmlUtils.htmlEscape(actionUrl);
+        String safeButton = HtmlUtils.htmlEscape(buttonLabel);
         String html = """
             <!doctype html>
-            <html>
-            <body style="margin:0;padding:0;background:#f5f0e6;font-family:'DM Sans',Inter,Arial,sans-serif;color:#141414;">
-              <div style="padding:32px 16px;">
-                <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px;border:2px solid #141414;">
-                  <div style="margin-bottom:20px;">
-                    <img src="%s" alt="Converge" width="36" height="36" style="display:inline-block;border:0;outline:none;text-decoration:none;border-radius:8px;vertical-align:middle;" />
-                  </div>
-                  <h2 style="margin:0 0 10px;font-size:22px;line-height:1.2;color:#141414;">Sign In &amp; Account Recovery</h2>
-                  <p style="color:#52535c;font-size:15px;line-height:24px;margin:0 0 20px;">
-                    Hi %s, use the link below to access your Converge account and manage your brand workspace.
-                  </p>
-                  <div style="margin-top:22px;">
-                    <a href="%s" style="display:inline-block;padding:12px 24px;background:#f54e26;color:#111111;text-decoration:none;border-radius:4px;border:2px solid #111111;font-weight:700;font-size:14px;margin-right:8px;margin-bottom:8px;">
-                      Return to Sign In &rarr;
-                    </a>
-                    <a href="%s" style="display:inline-block;padding:12px 20px;background:#efe9dc;color:#141414;text-decoration:none;border-radius:4px;border:1px solid #141414;font-weight:700;font-size:14px;margin-bottom:8px;">
-                      Create Account / Onboard
-                    </a>
-                  </div>
-                  <p style="color:#6e6f7a;font-size:12px;line-height:18px;margin:22px 0 0;border-top:1px solid #e4ddd0;padding-top:14px;word-break:break-all;">
-                    Sign-in link: <a href="%s" style="color:#f54e26;">%s</a>
-                  </p>
-                </div>
+            <html><body style="margin:0;padding:32px 16px;background:#111111;font-family:Arial,sans-serif;color:#f5f5f5;">
+              <div style="max-width:520px;margin:0 auto;background:#181818;border:1px solid #3a3a3a;border-radius:10px;padding:28px;">
+                <p style="margin:0 0 20px;color:#f04d2e;font-size:13px;font-weight:700;letter-spacing:.12em;">CONVERGE</p>
+                <h2 style="margin:0 0 12px;font-size:22px;line-height:1.25;color:#ffffff;">%s</h2>
+                <p style="color:#b8b8b8;font-size:15px;line-height:24px;margin:0 0 22px;">Hi %s, use the secure link below. It expires soon and can only be used once.</p>
+                <a href="%s" style="display:inline-block;padding:12px 18px;background:#f04d2e;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:700;font-size:14px;">%s</a>
+                <p style="color:#898989;font-size:12px;line-height:18px;margin:22px 0 0;word-break:break-all;">If the button does not work, open this link: %s</p>
               </div>
-            </body>
-            </html>
-            """.formatted(
-                HtmlUtils.htmlEscape(publicLogoUrl),
-                safeName,
-                HtmlUtils.htmlEscape(signInUrl),
-                HtmlUtils.htmlEscape(onboardUrl),
-                HtmlUtils.htmlEscape(signInUrl),
-                HtmlUtils.htmlEscape(signInUrl)
-        );
+            </body></html>
+            """.formatted(safeHeading, safeName, safeUrl, safeButton, safeUrl);
+        return sendEmail(toEmail, toName, subject, html);
+    }
 
-        return sendEmail(toEmail, toName, "Converge Account Access & Password Help", html);
+    private String buildAuthActionUrl(String mode, String token) {
+        return frontendUrl + "/auth?mode=" + URLEncoder.encode(mode, StandardCharsets.UTF_8)
+                + "&token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
     }
 
     public boolean sendAgencyWelcomeEmail(String toEmail, String toName, String agencyName, String activationToken) {
@@ -415,7 +405,7 @@ public class EmailService {
                     .toBodilessEntity();
             return true;
         } catch (Exception ex) {
-            log.warn("Failed to dispatch Brevo email to {}: {}", cleanEmail, ex.getMessage());
+            log.warn("Failed to dispatch Brevo email to {} ({})", cleanEmail, ex.getClass().getSimpleName());
             return false;
         }
     }

@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { catchError, throwError } from 'rxjs';
+import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 
 const PUBLIC_AUTH_ENDPOINTS = [
@@ -9,6 +9,10 @@ const PUBLIC_AUTH_ENDPOINTS = [
   '/auth/signup',
   '/auth/google',
   '/auth/forgot-password',
+  '/auth/verify-email',
+  '/auth/reset-password',
+  '/auth/refresh',
+  '/auth/logout',
   '/auth/config'
 ];
 
@@ -37,17 +41,30 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && err.status === 401 && isApi) {
         const isPublicAuth = PUBLIC_AUTH_ENDPOINTS.some(ep => req.url.endsWith(ep));
+        if (!isPublicAuth && auth.hasRefreshToken()) {
+          return auth.refreshSession().pipe(
+            switchMap(refreshed => next(req.clone({ setHeaders: { Authorization: `Bearer ${refreshed.token}` } }))),
+            catchError(() => {
+              expireSession(auth, router);
+              return throwError(() => err);
+            })
+          );
+        }
         if (!isPublicAuth) {
-          auth.logout();
-          if (!router.url.startsWith('/auth')) {
-            router.navigate(['/auth'], {
-              queryParams: { mode: 'signin', reason: 'expired' },
-              replaceUrl: true
-            });
-          }
+          expireSession(auth, router);
         }
       }
       return throwError(() => err);
     })
   );
 };
+
+function expireSession(auth: AuthService, router: Router): void {
+  auth.logout();
+  if (!router.url.startsWith('/auth')) {
+    router.navigate(['/auth'], {
+      queryParams: { mode: 'signin', reason: 'expired' },
+      replaceUrl: true
+    });
+  }
+}
