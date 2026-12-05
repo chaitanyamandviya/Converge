@@ -15,7 +15,7 @@ The Render Blueprint at the repository root creates only the staging API and dat
 2. The Render Blueprint uses separate generated JWT and token-encryption keys. The staging Google client ID is entered in Render as a separate environment value; do not put it in source control.
 3. In Google OAuth settings, add `https://codex-converge-staging.converge-etp.pages.dev` as an authorized JavaScript origin for the test client. Keep the production origin and client configuration intact.
 4. In Cloudflare Pages, keep `main` as the production branch and allow the `codex/converge-staging` preview branch. Preview builds use `https://converge-staging-api-kag6.onrender.com/api`; the generated `_headers` CSP is updated to that API host. The production build keeps its current URLs.
-5. Push staging code only to `codex/converge-staging`. Confirm the Cloudflare preview and Render service both identify the same commit before testing.
+5. Push staging code only to `codex/converge-staging`. Before testing, confirm the Cloudflare preview commit contains the deployed Render API commit. Frontend-only commits can advance Pages without rebuilding the backend.
 6. If email verification or YouTube import needs exercising, configure separate staging provider credentials in Render. Do not copy production Meta, Brevo, or YouTube secrets into staging. Background provider sync is disabled by the staging profile.
 
 ## Release flow
