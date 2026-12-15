@@ -53,9 +53,9 @@ services:
       - key: ALLOW_H2_FALLBACK
         value: "false"
       - key: JPA_DDL_AUTO
-        value: update
+        value: validate
       - key: FLYWAY_ENABLED
-        value: "false"
+        value: "true"
       - key: V2_SYNC_WORKER_ENABLED
         value: "false"
       - key: INSTAGRAM_AUTO_SYNC_ENABLED
