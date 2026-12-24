@@ -145,7 +145,7 @@ class V2ArchitectureTest {
                 .andReturn();
         String hairCatId = objectMapper.readTree(hairCatRes.getResponse().getContentAsString()).path("id").asText();
 
-        // 3. Campaign setup belongs to the Org Manager; creator execution records belong to category managers.
+        // 3. Brand managers can register campaigns and creators in their workspace.
         mockMvc.perform(post("/api/v2/workspaces/" + brandWsId + "/campaigns")
                         .header("Authorization", "Bearer " + brandOrgToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -156,8 +156,9 @@ class V2ArchitectureTest {
         mockMvc.perform(post("/api/v2/workspaces/" + brandWsId + "/creators")
                         .header("Authorization", "Bearer " + brandOrgToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("displayName", "Forbidden Creator", "categoryId", skinCatId))))
-                .andExpect(status().isForbidden());
+                        .content(objectMapper.writeValueAsString(Map.of("displayName", "Brand Creator", "categoryId", skinCatId))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.creator.displayName").value("Brand Creator"));
 
         // 4. Unregistered skin@aura.test signs up later -> sees pending follow-request invite, NOT auto-workspace!
         String skinToken = createUserToken("Priya Skin", "skin@aura.test", "BRAND_MANAGER");
@@ -196,6 +197,12 @@ class V2ArchitectureTest {
         // Category Manager CANNOT inspect unshared Haircare category (403)
         mockMvc.perform(get("/api/v2/workspaces/" + brandWsId + "/categories/" + hairCatId)
                         .header("Authorization", "Bearer " + skinToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v2/workspaces/" + brandWsId + "/creators")
+                        .header("Authorization", "Bearer " + skinToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("displayName", "Other Category Creator", "categoryId", hairCatId))))
                 .andExpect(status().isForbidden());
 
         // 6. skin@aura.test creates a Campaign, a Creator, a Campaign Deliverable, AND a Standalone Deliverable outside any campaign!
