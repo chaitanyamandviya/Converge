@@ -318,8 +318,8 @@ class InstagramGraphServiceTest {
             }
             """;
         String mediaJson = """
-            {"data":[{"id":"m1","caption":"Partnered with @bioderma_in #ad","media_type":"VIDEO","media_product_type":"REELS","permalink":"https://instagram.com/reel/AbC123/","timestamp":"2026-11-18T10:00:00+0000","like_count":10000,"comments_count":300}]}
-            """;
+            {"data":[{"id":"m1","caption":"Partnered with @bioderma_in #ad","media_type":"VIDEO","media_product_type":"REELS","permalink":"https://instagram.com/reel/AbC123/","timestamp":"%s","like_count":10000,"comments_count":300}]}
+            """.formatted(Instant.now().minus(3, ChronoUnit.DAYS));
 
         properties.setBusinessAccountId(""); // ensure test covers OAuth insights path cleanly
 
