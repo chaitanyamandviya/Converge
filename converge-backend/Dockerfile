@@ -5,10 +5,10 @@ WORKDIR /app
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
-RUN ./mvnw dependency:go-offline -B
+RUN ./mvnw -s .mvn/settings.xml dependency:go-offline -B
 
 COPY src/ src/
-RUN ./mvnw clean verify -B
+RUN ./mvnw -s .mvn/settings.xml clean verify -B
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app
