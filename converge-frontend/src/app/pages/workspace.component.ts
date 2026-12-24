@@ -851,6 +851,13 @@ interface SearchHit {
                               </button>
                             }
                             @if (ov.creators.length === 0) { <p class="px-3.5 py-3 text-[12px] km-muted">No creators yet.</p> }
+                            @if (canCreateCreator()) {
+                              <button type="button" (click)="openModal('add-creator')"
+                                      class="w-full h-11 px-3.5 rounded-[8px] flex items-center justify-center gap-2 text-[13px] km-muted cursor-pointer km-tile-btn">
+                                <svg lucidePlus [size]="14" [strokeWidth]="1.75"></svg>
+                                <span>Add a creator</span>
+                              </button>
+                            }
                           </div>
                         </div>
                       }
@@ -1024,7 +1031,7 @@ interface SearchHit {
                         <h1 class="text-[22px] font-semibold tracking-[-0.02em]">Creators</h1>
                         <p class="text-[13px] km-muted mt-0.5">{{ ov.creators.length }} creator{{ ov.creators.length === 1 ? '' : 's' }} tracked across campaigns and standalone posts</p>
                       </div>
-                      @if (!isOrgManager()) {
+                      @if (canCreateCreator()) {
                         <button type="button" (click)="openModal('add-creator')"
                                 class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer transition-colors">
                           Add creator
@@ -1809,9 +1816,27 @@ interface SearchHit {
                 <button type="button" [disabled]="busy()" (click)="closeModal()" class="opacity-60 hover:opacity-100 cursor-pointer"><svg lucideX [size]="16"></svg></button>
               </div>
               <div class="space-y-3.5 text-[13px]">
+                @if (creatorCategories().length > 0) {
+                  <label class="block space-y-1.5">
+                    <span class="km-muted">Category</span>
+                    <select [(ngModel)]="creatorCategoryId" class="w-full h-10 px-2.5 rounded-[8px] border km-input">
+                      <option value="" disabled>Select a category</option>
+                      @for (category of creatorCategories(); track category.id) {
+                        <option [value]="category.id">{{ category.name }}</option>
+                      }
+                    </select>
+                  </label>
+                } @else {
+                  <p class="km-muted">An active category is required to add a creator.</p>
+                  @if (isBrandManager()) {
+                    <button type="button" (click)="openModal('add-category')" class="h-8 px-3 rounded-[8px] border km-border-med cursor-pointer km-row-btn">Create category</button>
+                  } @else {
+                    <p class="km-muted">Ask your workspace manager to assign an active category.</p>
+                  }
+                }
                 <label class="block space-y-1.5">
                   <span class="km-muted">Creator name</span>
-                  <input type="text" [(ngModel)]="creatorForm.displayName" placeholder="e.g. Meera Nair" class="w-full h-10 px-3 rounded-[8px] border km-input" />
+                  <input type="text" [(ngModel)]="creatorForm.displayName" maxlength="160" placeholder="e.g. Meera Nair" class="w-full h-10 px-3 rounded-[8px] border km-input" />
                 </label>
                 <div class="grid grid-cols-2 gap-2.5">
                   <label class="block space-y-1.5">
@@ -1830,7 +1855,7 @@ interface SearchHit {
               </div>
               <div class="flex justify-end gap-2 pt-1">
                 <button type="button" [disabled]="busy()" (click)="closeModal()" class="h-8 px-3 rounded-[8px] border km-border-med text-[13px] cursor-pointer">Cancel</button>
-                <button type="button" [disabled]="busy() || !creatorForm.displayName.trim()" (click)="submitCreator()"
+                <button type="button" [disabled]="busy() || !creatorForm.displayName.trim() || !creatorCategoryId" (click)="submitCreator()"
                         class="h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer disabled:opacity-45">
                   Add creator
                 </button>
@@ -2224,6 +2249,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   catForm = { name: '', managerEmail: '' };
   campForm = { name: '', categoryId: '', requiredHashtags: '', requireDisclosure: false };
   creatorForm = { displayName: '', instagramHandle: '', youtubeHandle: '', contactEmail: '' };
+  creatorCategoryId = '';
   socialAccountForm: { platform: 'INSTAGRAM' | 'YOUTUBE'; handle: string } = { platform: 'YOUTUBE', handle: '' };
   delivForm: { url: string; creatorId: string; categoryId: string; campaignId: string | null; title: string; creatorFee: number | null } = {
     url: '', creatorId: '', categoryId: '', campaignId: null, title: '', creatorFee: null
@@ -2249,6 +2275,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
   readonly isBrandManager = computed(() => this.isOrgManager() && this.bootstrap()?.workspace?.type === 'BRAND');
   readonly assignedCategories = computed(() => this.bootstrap()?.assignedCategories || []);
   readonly activeAssignedCategories = computed(() => this.assignedCategories().filter(category => category.status !== 'ARCHIVED'));
+  readonly canCreateCreator = computed(() => this.isBrandManager() || this.bootstrap()?.member?.role === 'CATEGORY_MANAGER');
+  readonly creatorCategories = computed(() => this.isBrandManager() ? this.activeCategories() : this.activeAssignedCategories());
   readonly pendingCount = computed(() => {
     const rd = this.requestsData();
     if (rd) return rd.pendingIncomingCount;
@@ -2920,6 +2948,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
       this.campForm = { name: '', categoryId: defCat, requiredHashtags: '', requireDisclosure: false };
     } else if (kind === 'add-creator') {
       this.creatorForm = { displayName: '', instagramHandle: '', youtubeHandle: '', contactEmail: '' };
+      const categories = this.creatorCategories();
+      this.creatorCategoryId = categories.length === 1 ? categories[0].id : '';
     } else if (kind === 'edit-creator') {
       const creator = this.creatorDetail()?.creator;
       this.creatorForm = {
@@ -3216,8 +3246,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy, DashboardExitAware
 
   submitCreator(): void {
     const wsId = this.bootstrap()?.workspace?.id;
-    const catId = this.assignedCategories()[0]?.id;
-    if (!wsId || !catId || !this.creatorForm.displayName.trim()) return;
+    const catId = this.creatorCategoryId;
+    if (!wsId || !catId || !this.canCreateCreator() || !this.creatorForm.displayName.trim()) return;
     this.busy.set(true);
     this.api.createCreator(wsId, {
       displayName: this.creatorForm.displayName.trim(),

@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 
 /**
  * Central RBAC & Category Firewall for V2 symmetric Brand / Agency workspaces.
- * - ORG_MANAGER (Brand Manager / Agency Manager): manages categories, manager invites, and campaign setup; read-only execution oversight, with append-only deliverable registration in its own workspace.
+ * - ORG_MANAGER (Brand Manager / Agency Manager): manages categories, manager invites, and campaign setup; can register deliverables in its own workspace. Brand managers can also register creators in active workspace categories.
  * - CATEGORY_MANAGER: full execution inside own assigned categories + accepted collaborations; ZERO visibility into other categories.
  */
 @Service

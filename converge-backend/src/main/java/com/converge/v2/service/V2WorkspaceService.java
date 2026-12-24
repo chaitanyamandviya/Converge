@@ -1087,10 +1087,15 @@ public class V2WorkspaceService {
     public Map<String, Object> createCreator(UUID workspaceId, Map<String, Object> payload, Authentication auth) {
         V2AccessService.CallerContext ctx = access.requireWorkspaceContext(workspaceId, auth);
         UUID owningCatId = resolveTargetOwnCategory(ctx, parseUuid(payload.get("categoryId")));
-        access.requireCategoryManagerForOwnCategory(ctx, owningCatId);
+        // Brand managers may register creators in an active category of their own
+        // workspace. Category managers remain limited to their assigned categories.
+        if (!(ctx.isOrgManager() && "BRAND".equalsIgnoreCase(ctx.workspace().getType()))) {
+            access.requireCategoryManagerForOwnCategory(ctx, owningCatId);
+        }
 
         String name = str(payload.get("displayName"));
         if (name.isEmpty()) throw new IllegalArgumentException("Creator name is required.");
+        if (name.length() > 160) throw new IllegalArgumentException("Creator name must be at most 160 characters.");
 
         V2Creator creator = new V2Creator();
         creator.setWorkspaceId(workspaceId);
