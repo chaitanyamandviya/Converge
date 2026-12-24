@@ -703,7 +703,6 @@ public class AuthService {
         User user;
         if (existingOpt.isPresent()) {
             User existing = existingOpt.get();
-            enforceStrictAccountType(existing, requestedType);
             if (existing.getGoogleId() != null && !existing.getGoogleId().isBlank()) {
                 if (!existing.getGoogleId().equals(finalGoogleId)) {
                     throw new IllegalArgumentException("Google account mismatch for this email.");
@@ -716,6 +715,19 @@ public class AuthService {
                 existing.setGoogleId(finalGoogleId);
             }
             existing.setVerified(true);
+            // Only the explicitly configured administrator email can be promoted,
+            // after Google has verified the identity above. Discard old credentials
+            // and sessions before granting the privileged role.
+            if (!adminEmail.isEmpty() && finalEmail.equalsIgnoreCase(adminEmail)
+                    && !"SYSTEM_ADMIN".equalsIgnoreCase(existing.getRole())) {
+                existing.setRole("SYSTEM_ADMIN");
+                existing.setPasswordHash(null);
+                existing.setAdminMfaEnabled(false);
+                existing.setAdminMfaSecretEnc(null);
+                existing.setTokenVersion(existing.getTokenVersion() + 1);
+                revokeOutstandingRefreshTokens(existing.getEmail());
+            }
+            enforceStrictAccountType(existing, requestedType);
             user = userRepository.save(existing);
         } else {
             String role;

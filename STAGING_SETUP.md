@@ -18,6 +18,7 @@ The Render Blueprint at the repository root creates only the staging API and dat
 5. Push staging code only to `codex/converge-staging`. Before testing, confirm the Cloudflare preview commit contains the deployed Render API commit. Frontend-only commits can advance Pages without rebuilding the backend.
 6. If email verification or YouTube import needs exercising, configure separate staging provider credentials in Render. Do not copy production Meta, Brevo, or YouTube secrets into staging. Background provider sync is disabled by the staging profile.
 7. Add the staging Pages URL as an authorized JavaScript origin in the Google OAuth test client. This requires a Google Cloud Console change and cannot be performed from Render.
+8. Set `ADMIN_EMAIL` on the staging API to the Google account authorized for staging administration. Staging does not seed a password account. A verified Google sign-in for this email opens administrator MFA setup or verification before access is granted.
 
 ## Release flow
 

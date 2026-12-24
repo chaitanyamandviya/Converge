@@ -46,6 +46,8 @@ services:
         generateValue: true
       - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: ADMIN_EMAIL
+        sync: false
       - key: FRONTEND_URL
         value: https://codex-converge-staging.converge-etp.pages.dev
       - key: CORS_INCLUDE_PRODUCTION_ORIGINS
