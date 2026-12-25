@@ -1,127 +1,84 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideArrowRight, LucideBriefcaseBusiness, LucideFileText, LucideLink2, LucideMenu, LucideMoon, LucideSun, LucideUsers, LucideX } from '@lucide/angular';
+import { LucideArrowRight, LucideChevronLeft, LucideChevronRight, LucideMenu, LucideMoon, LucideSun, LucideX } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { SeoService } from '../services/seo.service';
 import { ThemeService } from '../services/theme.service';
 import { ConvergeMarkComponent } from '../components/converge-mark.component';
 import { CampaignPreviewComponent } from '../components/campaign-preview.component';
-import { CampaignSceneComponent } from '../components/campaign-scene.component';
-
-interface FaqItem { id: string; question: string; answer: string; }
 
 @Component({
   selector: 'app-landing',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ConvergeMarkComponent, CampaignPreviewComponent, CampaignSceneComponent, LucideArrowRight, LucideBriefcaseBusiness, LucideFileText, LucideLink2, LucideMenu, LucideMoon, LucideSun, LucideUsers, LucideX],
+  imports: [RouterLink, ConvergeMarkComponent, CampaignPreviewComponent, LucideArrowRight, LucideChevronLeft, LucideChevronRight, LucideMenu, LucideMoon, LucideSun, LucideX],
   templateUrl: './landing.component.html',
-  styleUrls: ['./landing.component.css', './landing-sections.css']
+  styleUrls: ['./landing.component.css', './landing-hero.css', './landing-editorial.css']
 })
 export class LandingComponent implements OnInit, OnDestroy {
-  readonly menuOpen = signal(false);
-  readonly workflowStep = signal(0);
-  readonly steps = [
-    { id: 'add', title: 'Add posts', description: 'Bring public Instagram and YouTube links into the right campaign and keep creator details with each deliverable.' },
-    { id: 'track', title: 'Track performance', description: 'Follow available views and interactions in a shared campaign view, with the latest sync status in context.' },
-    { id: 'share', title: 'Share results', description: 'Create a focused recap for partners and keep internal workspace details private.' }
-  ];
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   private readonly seo = inject(SeoService);
-
-  readonly faqItems: FaqItem[] = [
-    {
-      id: 'no-passwords',
-      question: 'What does a creator need to share?',
-      answer: 'For a public post, just the link. Creators do not give Converge their social media password or need to install an app. If a manager enables optional Instagram authorization for additional insights, the creator approves it on Instagram. The team signs in to Converge to manage its workspace.'
-    },
-    {
-      id: 'platforms',
-      question: 'Which social platforms does Converge support?',
-      answer: 'Track public Instagram posts and YouTube videos in one workspace. Available metrics depend on what each platform makes accessible.'
-    },
-    {
-      id: 'standalone-workspaces',
-      question: 'Can a brand or agency use Converge solo?',
-      answer: 'Yes. Each team can start with its own workspace and link up later to share selected campaigns or live deliverables.'
-    },
-    {
-      id: 'cost-privacy',
-      question: 'Do shared deliverables expose agency creator fees?',
-      answer: 'No. Internal agency fees stay hidden by default on shared deliverables while partner brands see live performance and compliance.'
-    },
-    {
-      id: 'exports-reports',
-      question: 'How do we share campaign results with clients?',
-      answer: 'Export a clean CSV, print an executive PDF recap, or send a live unlisted report link with optional spend visibility.'
-    }
+  readonly menuOpen = signal(false);
+  readonly activeSlide = signal(0);
+  readonly slides = [
+    { image: '/landing/creator-studio.webp', title: 'Studio shoot', alt: 'A creator films a skincare product in a sunlit studio' },
+    { image: '/landing/citrus-story.webp', title: 'Citrus story', alt: 'A creator styles a citrus drink for a campaign photograph' },
+    { image: '/landing/city-field-notes.webp', title: 'City field notes', alt: 'A creator with a camera on a city rooftop' }
   ];
+  readonly faqs = [
+    { question: 'What does a creator need to share?', answer: 'A public Instagram or YouTube post link is enough to add a deliverable. Additional metrics depend on the platform and the permissions available to your workspace.' },
+    { question: 'Can teams share only selected work?', answer: 'Yes. Teams can share selected campaign deliverables and reports while keeping internal workspace details private.' },
+    { question: 'Can I export campaign results?', answer: 'Reports can be exported as CSV. You can also share a report link when your workspace permissions allow it.' }
+  ];
+
+  constructor() {
+    afterNextRender(() => {
+      const id = window.location.hash.slice(1);
+      if (['product', 'workflow', 'teams'].includes(id)) {
+        document.getElementById(id)?.scrollIntoView({ block: 'start' });
+      }
+    });
+  }
+
+  goToSection(event: Event, id: string): void {
+    event.preventDefault();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    const url = new URL(window.location.href);
+    url.hash = id;
+    window.history.replaceState(window.history.state, '', url);
+    this.menuOpen.set(false);
+  }
+
+  moveSlide(direction: number): void {
+    this.activeSlide.update(index => (index + direction + this.slides.length) % this.slides.length);
+  }
+
+  dashboardRoute(): string {
+    return this.auth.dashboardRoute();
+  }
 
   ngOnInit(): void {
     const siteUrl = this.seo.getSiteUrl();
-    const description = 'Keep creator campaign links, available post metrics, and client-ready recaps together in one workspace. Share campaign work without exposing private internal costs.';
-
-    this.seo.update({
-      title: 'Converge · Creator Campaign Workspace',
-      description,
-      path: '/'
-    });
-
+    const description = 'Track creator posts, follow available campaign metrics, and share selected results with your team in Converge.';
+    this.seo.update({ title: 'Converge · Creator Campaign Workspace', description, path: '/' });
     this.seo.setJsonLd('app', {
       '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'Organization',
-          '@id': `${siteUrl}/#organization`,
-          name: 'Converge',
-          url: `${siteUrl}/`,
-          logo: `${siteUrl}/converge-logo.svg`,
-          founder: {
-            '@type': 'Person',
-            '@id': `${siteUrl}/#founder`,
-            name: 'Chaitanya Mandviya',
-            jobTitle: 'Founder & Product Engineer',
-            worksFor: { '@id': `${siteUrl}/#organization` }
-          }
-        },
-        {
-          '@type': 'WebSite',
-          '@id': `${siteUrl}/#website`,
-          name: 'Converge',
-          url: `${siteUrl}/`,
-          publisher: { '@id': `${siteUrl}/#organization` }
-        },
-        {
-          '@type': 'SoftwareApplication',
-          '@id': `${siteUrl}/#software`,
-          name: 'Converge',
-          applicationCategory: 'BusinessApplication',
-          operatingSystem: 'Web',
-          url: `${siteUrl}/`,
-          description,
-          image: `${siteUrl}/og-converge.png`,
-          author: { '@id': `${siteUrl}/#founder` },
-          publisher: { '@id': `${siteUrl}/#organization` },
-          offers: {
-            '@type': 'Offer',
-            price: '0',
-            priceCurrency: 'USD'
-          }
-        }
-      ]
+      '@type': 'SoftwareApplication',
+      name: 'Converge',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: siteUrl + '/',
+      description,
+      image: siteUrl + '/og-converge.png'
     });
-
     this.seo.setJsonLd('faq', {
       '@context': 'https://schema.org',
       '@type': 'FAQPage',
-      mainEntity: this.faqItems.map(item => ({
-        '@type': 'Question',
-        name: item.question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: item.answer
-        }
+      mainEntity: this.faqs.map(item => ({
+        '@type': 'Question', name: item.question,
+        acceptedAnswer: { '@type': 'Answer', text: item.answer }
       }))
     });
   }
@@ -129,16 +86,5 @@ export class LandingComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.seo.clearJsonLd('app');
     this.seo.clearJsonLd('faq');
-  }
-
-  dashboardRoute(): string {
-    return this.auth.dashboardRoute();
-  }
-
-  scrollTo(sectionId: string, event?: Event): void {
-    event?.preventDefault();
-    if (typeof document !== 'undefined') {
-      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   }
 }

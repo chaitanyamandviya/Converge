@@ -1,109 +1,116 @@
-<div class="landing-v2">
-  <header class="topbar">
-      <div class="topbar-inner">
-        <a class="brand" routerLink="/" aria-label="Converge home"><app-converge-mark [size]="36" aria-hidden="true"/></a>
-        <nav class="desktop-nav" aria-label="Main navigation">
-          <a href="#challenge">The challenge</a><a href="#workflow">How it works</a><a href="#teams">For teams</a>
-        </nav>
-        <div class="top-actions">
-          <button class="theme-button" type="button" (click)="theme.toggle()" [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'" [title]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">
-            @if (theme.theme() === 'dark') { <svg lucideSun [size]="18" aria-hidden="true"/> } @else { <svg lucideMoon [size]="18" aria-hidden="true"/> }
-          </button>
-          @if (auth.isAuthenticated()) {
-            <a class="nav-action" [routerLink]="dashboardRoute()">{{ dashboardRoute() === '/onboarding' ? 'Continue setup' : 'Open workspace' }}</a>
-          } @else {
-            <a class="sign-in" routerLink="/auth">Sign in</a><a class="nav-action" routerLink="/auth" [queryParams]="{mode:'signup'}">Get started</a>
-          }
-          <button class="menu-button" type="button" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="mobile-navigation" aria-label="Toggle navigation">
-            @if (menuOpen()) { <svg lucideX [size]="20" aria-hidden="true"/> } @else { <svg lucideMenu [size]="20" aria-hidden="true"/> }
-          </button>
-        </div>
+<div class="landing">
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" routerLink="/" aria-label="Converge home"><app-converge-mark [size]="38" aria-hidden="true"/></a>
+      <nav class="desktop-nav" aria-label="Main navigation">
+        <a href="#product" (click)="goToSection($event, 'product')">Product</a>
+        <a href="#workflow" (click)="goToSection($event, 'workflow')">How it works</a>
+        <a href="#teams" (click)="goToSection($event, 'teams')">For teams</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button theme-toggle" type="button" (click)="theme.toggle()" [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">
+          @if (theme.theme() === 'dark') { <svg lucideSun [size]="19" aria-hidden="true"/> } @else { <svg lucideMoon [size]="19" aria-hidden="true"/> }
+        </button>
+        @if (auth.isAuthenticated()) {
+          <a class="header-cta" [routerLink]="dashboardRoute()">{{ dashboardRoute() === '/onboarding' ? 'Continue setup' : 'Open workspace' }}</a>
+        } @else {
+          <a class="sign-in" routerLink="/auth">Sign in</a>
+          <a class="header-cta" routerLink="/auth" [queryParams]="{mode:'signup'}">Get started</a>
+        }
+        <button class="icon-button mobile-menu" type="button" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="mobile-nav" aria-label="Toggle navigation">
+          @if (menuOpen()) { <svg lucideX [size]="20" aria-hidden="true"/> } @else { <svg lucideMenu [size]="20" aria-hidden="true"/> }
+        </button>
       </div>
-      @if (menuOpen()) {
-        <nav id="mobile-navigation" class="mobile-nav" aria-label="Mobile navigation">
-          <a href="#challenge" (click)="menuOpen.set(false)">The challenge</a><a href="#workflow" (click)="menuOpen.set(false)">How it works</a><a href="#teams" (click)="menuOpen.set(false)">For teams</a>
-          @if (!auth.isAuthenticated()) { <a routerLink="/auth" (click)="menuOpen.set(false)">Sign in</a> }
-        </nav>
-      }
+    </div>
+    @if (menuOpen()) {
+      <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+        <a href="#product" (click)="goToSection($event, 'product')">Product</a>
+        <a href="#workflow" (click)="goToSection($event, 'workflow')">How it works</a>
+        <a href="#teams" (click)="goToSection($event, 'teams')">For teams</a>
+        @if (!auth.isAuthenticated()) { <a routerLink="/auth" (click)="menuOpen.set(false)">Sign in</a> }
+      </nav>
+    }
   </header>
 
   <main>
-  <div class="landing-dark">
-    <div class="hero-v2">
-      <div class="hero-intro">
-        <h1>Creator campaigns,<br><span>in one clear view.</span></h1>
-        <p>Bring creator posts, performance insights and client-ready reports together in one workspace.</p>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title">Track creator work from <span>post to report.</span></h1>
+        <p>Collect creator posts, follow available performance metrics, and share campaign results from one workspace.</p>
         <div class="hero-actions">
           @if (auth.isAuthenticated()) {
-            <a class="primary-action" [routerLink]="dashboardRoute()">{{ dashboardRoute() === '/onboarding' ? 'Continue setup' : 'Open workspace' }} <svg lucideArrowRight [size]="17" aria-hidden="true"/></a>
+            <a class="primary" [routerLink]="dashboardRoute()">{{ dashboardRoute() === '/onboarding' ? 'Continue setup' : 'Open workspace' }} <svg lucideArrowRight [size]="18" aria-hidden="true"/></a>
           } @else {
-            <a class="primary-action" routerLink="/auth" [queryParams]="{mode:'signup'}">Get started <svg lucideArrowRight [size]="17" aria-hidden="true"/></a>
+            <a class="primary" routerLink="/auth" [queryParams]="{mode:'signup'}">Get started <svg lucideArrowRight [size]="18" aria-hidden="true"/></a>
           }
-          <a class="secondary-action" href="#workflow">Explore the workflow</a>
+          <a class="text-action" href="#product" (click)="goToSection($event, 'product')">Explore a sample <svg lucideArrowRight [size]="16" aria-hidden="true"/></a>
         </div>
       </div>
-      <div class="hero-preview"><app-campaign-preview/></div>
-    </div>
-  </div>
+      <figure class="hero-art">
+        @for (slide of slides; track slide.image; let i = $index) {
+          @if (activeSlide() === i) {
+            <img [src]="slide.image" [alt]="slide.alt" width="1448" height="1086" [attr.loading]="i === 0 ? 'eager' : 'lazy'" [attr.fetchpriority]="i === 0 ? 'high' : 'auto'">
+          }
+        }
+        <figcaption class="art-caption">
+          <div class="art-label" aria-live="polite"><span>Campaign imagery</span><strong>{{ slides[activeSlide()].title }}</strong></div>
+          <div class="art-controls">
+            <span class="slide-count">0{{ activeSlide() + 1 }} / 03</span>
+            <button type="button" (click)="moveSlide(-1)" aria-label="Previous campaign image"><svg lucideChevronLeft [size]="19" aria-hidden="true"/></button>
+            <button type="button" (click)="moveSlide(1)" aria-label="Next campaign image"><svg lucideChevronRight [size]="19" aria-hidden="true"/></button>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
 
-  <section id="challenge" class="challenge section-wrap" aria-labelledby="challenge-title">
-    <div class="section-copy">
-      <p class="section-label"><span>01</span> The challenge</p>
-      <h2 id="challenge-title">The campaign moves.<br>The context gets lost.</h2>
-      <p>Posts go live across platforms. Updates arrive in chats and spreadsheets. Converge gives everyone a shared place to follow the work.</p>
-    </div>
-    <div class="fragment-visual" role="img" aria-label="Scattered messages and a spreadsheet showing the difficulty of tracking campaign updates">
-      <div class="fragment-grid" aria-hidden="true"></div>
-      <div class="sheet-fragment"><div class="sheet-title"><span class="sheet-icon">▦</span> Campaign tracker</div><div class="sheet-row"><i></i><i></i><i></i></div><div class="sheet-row"><i></i><i></i><i></i></div><div class="sheet-row"><i></i><i></i><i></i></div></div>
-      <div class="message-fragment message-one"><span class="message-dot"></span><div><small>Creator</small><strong>Here’s the latest link</strong></div></div>
-      <div class="message-fragment message-two"><span class="message-dot"></span><div><small>Team</small><strong>Which count is current?</strong></div></div>
-    </div>
-  </section>
+    <section id="product" class="product-section page-width" aria-labelledby="product-title">
+      <div class="section-heading">
+        <div><p class="section-kicker">The product</p><h2 id="product-title">Explore a campaign</h2></div>
+        <p>Try the sample workspace to see how posts, performance and reporting fit together.</p>
+      </div>
+      <app-campaign-preview/>
+    </section>
 
-  <section id="workflow" class="workflow" aria-labelledby="workflow-title">
-    <div class="section-wrap workflow-inner">
-      <div class="workflow-heading"><div><p class="section-label"><span>02</span> How it works</p><h2 id="workflow-title">From post to report.</h2></div><p>Follow the work through three steps.</p></div>
-      <div class="step-tabs" aria-label="Explore workflow steps">
-        @for (step of steps; track step.id; let i = $index) {
-          <button type="button" [class.active]="workflowStep() === i" [attr.aria-pressed]="workflowStep() === i" (click)="workflowStep.set(i)"><span>0{{ i + 1 }}</span>{{ step.title }}</button>
+    <section id="workflow" class="workflow-section" aria-labelledby="workflow-title">
+      <div class="page-width">
+        <div class="section-heading"><div><p class="section-kicker">How it works</p><h2 id="workflow-title">A clear path to results</h2></div></div>
+        <div class="workflow-grid">
+          <article><span class="step-number">01</span><h3>Add deliverables</h3><p>Bring public Instagram and YouTube links into the right campaign, with creator details attached.</p></article>
+          <article><span class="step-number">02</span><h3>Review performance</h3><p>See available views and interactions alongside each post and its latest sync status.</p></article>
+          <article><span class="step-number">03</span><h3>Share a report</h3><p>Prepare a focused recap for partners and keep internal workspace details private.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="teams" class="teams-section page-width" aria-labelledby="teams-title">
+      <div><p class="section-kicker">For teams</p><h2 id="teams-title">One campaign, clear boundaries.</h2><p>Keep your workspace organized and choose what to share with partners.</p></div>
+      <div class="team-list">
+        <article><h3>For brands</h3><p>Review creator deliverables and campaign performance in one place.</p></article>
+        <article><h3>For agencies</h3><p>Manage creator work and share selected results with clients.</p></article>
+      </div>
+    </section>
+
+    <section class="faq-section page-width" aria-labelledby="faq-title">
+      <div><p class="section-kicker">FAQ</p><h2 id="faq-title">Common questions</h2></div>
+      <div class="faq-list">
+        @for (faq of faqs; track faq.question) { <details><summary>{{ faq.question }}</summary><p>{{ faq.answer }}</p></details> }
+      </div>
+    </section>
+
+    <section class="closing">
+      <div class="page-width closing-inner">
+        <h2>Bring your next campaign together.</h2>
+        @if (auth.isAuthenticated()) {
+          <a class="primary" [routerLink]="dashboardRoute()">Open workspace <svg lucideArrowRight [size]="18" aria-hidden="true"/></a>
+        } @else {
+          <a class="primary" routerLink="/auth" [queryParams]="{mode:'signup'}">Get started <svg lucideArrowRight [size]="18" aria-hidden="true"/></a>
         }
       </div>
-      <div class="step-panel" aria-live="polite">
-        <div class="step-copy"><h3>{{ steps[workflowStep()].title }}</h3><p>{{ steps[workflowStep()].description }}</p></div>
-        <div class="step-visual">
-          @switch (workflowStep()) {
-            @case (0) {
-              <div class="link-visual" role="img" aria-label="A public post link added to a campaign">
-                <div class="visual-icon"><svg lucideLink2 [size]="24" aria-hidden="true"/></div><div><small>Public post</small><strong>instagram.com/reel/…</strong></div><span class="visual-status">Added</span>
-              </div>
-            }
-            @case (1) { <app-campaign-scene/> }
-            @case (2) {
-              <div class="report-visual" role="img" aria-label="A campaign recap with a summary chart"><div class="report-icon"><svg lucideFileText [size]="22" aria-hidden="true"/></div><div><small>Campaign recap</small><strong>Results summary</strong><div class="report-bars"><i></i><i></i><i></i><i></i></div></div></div>
-            }
-          }
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="teams" class="teams section-wrap" aria-labelledby="teams-title">
-    <div><p class="section-label"><span>03</span> For teams</p><h2 id="teams-title">Shared work.<br>Clear boundaries.</h2><p>Each team keeps its own workspace and chooses what to share.</p></div>
-    <div class="team-details">
-      <div class="team-row"><span class="team-icon"><svg lucideUsers [size]="21" aria-hidden="true"/></span><div><h3>For brands</h3><p>See deliverables and available performance in a focused campaign view.</p></div></div>
-      <div class="team-row"><span class="team-icon"><svg lucideBriefcaseBusiness [size]="21" aria-hidden="true"/></span><div><h3>For agencies</h3><p>Manage creator work and share selected results while keeping internal fees private.</p></div></div>
-      <a class="privacy-link" routerLink="/privacy">Read about workspace privacy <svg lucideArrowRight [size]="15" aria-hidden="true"/></a>
-    </div>
-  </section>
-
-  <section class="faq-section section-wrap" aria-labelledby="faq-title">
-    <div><p class="section-label"><span>04</span> FAQ</p><h2 id="faq-title">Common questions.</h2></div>
-    <div class="faq-list">@for (item of faqItems; track item.id) { <details><summary>{{ item.question }}<span aria-hidden="true">+</span></summary><p>{{ item.answer }}</p></details> }</div>
-  </section>
-  <section class="closing"><div class="section-wrap closing-inner"><h2>Bring your next campaign<br>into focus.</h2>
-    @if (auth.isAuthenticated()) { <a class="primary-action" [routerLink]="dashboardRoute()">Open workspace <svg lucideArrowRight [size]="17" aria-hidden="true"/></a> }
-    @else { <a class="primary-action" routerLink="/auth" [queryParams]="{mode:'signup'}">Get started <svg lucideArrowRight [size]="17" aria-hidden="true"/></a> }
-  </div></section>
+    </section>
   </main>
-  <footer class="footer-v2 section-wrap"><a routerLink="/" aria-label="Converge home"><app-converge-mark [size]="30" aria-hidden="true"/></a><div><a routerLink="/privacy">Privacy</a><a routerLink="/terms">Terms</a><a routerLink="/auth">Sign in</a></div><span>© 2026 Converge</span></footer>
+  <footer class="site-footer page-width">
+    <a routerLink="/" aria-label="Converge home"><app-converge-mark [size]="30" aria-hidden="true"/></a>
+    <div><a routerLink="/privacy">Privacy</a><a routerLink="/terms">Terms</a><a routerLink="/auth">Sign in</a></div>
+    <span>© 2026 Converge</span>
+  </footer>
 </div>

@@ -1,45 +1,93 @@
-<figure class="preview-figure">
-  <div class="preview-stage">
-    <div class="stage-grid" aria-hidden="true"></div>
-    <svg class="stage-wires" viewBox="0 0 1100 480" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M185 155 C260 155 230 206 315 206 M185 301 C265 301 232 250 315 250"/>
-      <circle cx="265" cy="185" r="4"/><circle cx="264" cy="269" r="4"/>
-    </svg>
-    <div class="source-posts" aria-hidden="true">
-      <div class="source-post">
-        <svg class="source-art" viewBox="0 0 64 72" preserveAspectRatio="xMidYMid slice">
-          <defs><linearGradient id="post-warm" x2="1" y2="1"><stop stop-color="#ffd0ad"/><stop offset="1" stop-color="#e44d2e"/></linearGradient></defs>
-          <rect width="64" height="72" fill="url(#post-warm)"/><circle cx="47" cy="18" r="10" fill="#ffe2c5"/>
-          <path d="M-7 59 22 22 43 49 70 29 72 80 -5 80Z" fill="#b83c26"/><path d="M-3 65 25 43 43 55 68 42 71 78 -3 78Z" fill="#f49b79"/>
-        </svg>
-        <div><span>Instagram reel</span><strong>Launch teaser</strong></div>
-      </div>
-      <div class="source-post">
-        <svg class="source-art" viewBox="0 0 64 72" preserveAspectRatio="xMidYMid slice">
-          <rect width="64" height="72" fill="#8699ad"/><circle cx="19" cy="19" r="10" fill="#d9e1e9"/>
-          <path d="M-4 60 20 30 40 48 69 22 70 80 -4 80Z" fill="#4f6378"/><path d="M-4 68 26 49 43 58 70 41 70 80 -4 80Z" fill="#aab9c7"/>
-        </svg>
-        <div><span>YouTube short</span><strong>First look</strong></div>
-      </div>
-    </div>
-    <div class="preview-window">
-      <div class="window-bar"><div class="window-brand"><app-converge-mark [size]="24" aria-hidden="true"/><span>Campaign workspace</span></div><span class="sample-badge"><i></i> Sample data</span></div>
-      <div class="window-content">
-        <div class="preview-heading"><div><p>Campaign overview</p><h2>Summer launch</h2></div><span class="preview-status"><i></i> Active</span></div>
-        <div class="preview-metrics" aria-live="polite">
-          <div><svg lucideChartLine [size]="17" aria-hidden="true"></svg><span>Views</span><strong>{{ sample().views }}</strong></div>
-          <div><svg lucideUsers [size]="17" aria-hidden="true"></svg><span>Interactions</span><strong>{{ sample().interactions }}</strong></div>
-          <div><svg lucideFileText [size]="17" aria-hidden="true"></svg><span>Deliverables</span><strong>{{ sample().posts }}</strong></div>
-        </div>
-        <div class="chart-head"><div><strong>Performance</strong><span>Views over time</span></div><div class="period-switch" aria-label="Example chart period"><button type="button" [attr.aria-pressed]="period() === '7d'" (click)="period.set('7d')">7 days</button><button type="button" [attr.aria-pressed]="period() === '30d'" (click)="period.set('30d')">30 days</button></div></div>
-        <svg class="performance-chart" viewBox="0 0 720 160" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id="performance-fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#ef5b3b" stop-opacity=".25"/><stop offset="1" stop-color="#ef5b3b" stop-opacity="0"/></linearGradient></defs>
-          <path class="chart-grid" d="M0 10H720 M0 58H720 M0 106H720 M0 154H720"/>
-          <path [attr.d]="sample().area" fill="url(#performance-fill)"/><path class="chart-line" [attr.d]="sample().path"/>
-        </svg>
-        <div class="chart-ticks" aria-hidden="true">@for (tick of sample().ticks; track tick) { <span>{{ tick }}</span> }</div>
-      </div>
-    </div>
+<div class="demo">
+  <div class="demo-bar">
+    <div class="demo-breadcrumb"><svg lucideLayers [size]="19" aria-hidden="true"/><span>Campaigns</span><span class="crumb-divider">/</span><strong>Summer launch</strong></div>
+    <span class="sample-label"><i></i> Sample workspace</span>
   </div>
-  <figcaption>Interactive example <span>·</span> Illustrative campaign data</figcaption>
-</figure>
+  <nav class="demo-tabs" aria-label="Sample campaign views">
+    @for (item of tabs; track item.id) {
+      <button type="button" [class.active]="tab() === item.id" [attr.aria-pressed]="tab() === item.id" (click)="setTab(item.id)">{{ item.label }}</button>
+    }
+  </nav>
+
+  @switch (tab()) {
+    @case ('overview') {
+      <div class="demo-content">
+        <div class="demo-heading"><div><p>Campaign overview</p><h3>Summer launch</h3></div><span class="status"><i></i> Active</span></div>
+        <div class="metrics" aria-live="polite">
+          <div><span>Views</span><strong>{{ sample().views }}</strong></div>
+          <div><span>Interactions</span><strong>{{ sample().interactions }}</strong></div>
+          <div><span>Tracked posts</span><strong>3</strong></div>
+        </div>
+        <div class="chart-panel">
+          <div class="chart-heading"><div><strong>Performance</strong><span>Views over time</span></div>
+            <div class="periods" aria-label="Sample chart period">
+              <button type="button" [attr.aria-pressed]="period() === '7d'" (click)="period.set('7d')">7 days</button>
+              <button type="button" [attr.aria-pressed]="period() === '30d'" (click)="period.set('30d')">30 days</button>
+            </div>
+          </div>
+          <svg class="chart" viewBox="0 0 720 160" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="demo-chart-fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#e45232" stop-opacity=".22"/><stop offset="1" stop-color="#e45232" stop-opacity="0"/></linearGradient></defs>
+            <path class="grid-lines" d="M0 10H720 M0 58H720 M0 106H720 M0 154H720"/>
+            <path [attr.d]="sample().path + ' L720 160 H0Z'" fill="url(#demo-chart-fill)"/>
+            <path class="chart-line" [attr.d]="sample().path"/>
+          </svg>
+          <div class="chart-ticks" aria-hidden="true">@for (tick of sample().ticks; track tick) { <span>{{ tick }}</span> }</div>
+        </div>
+        <div class="recent-heading"><strong>Recent posts</strong><button class="view-posts" type="button" (click)="setTab('posts')">View all <svg lucideArrowRight [size]="16" aria-hidden="true"/></button></div>
+        <div class="post-tiles">
+          @for (post of posts; track post.title; let i = $index) {
+            <button class="post-tile" type="button" (click)="openPost(i)">
+              <img [src]="post.image" alt="" width="360" height="270" loading="lazy">
+              <span><strong>{{ post.title }}</strong><small>{{ post.platform }} · {{ formatCount(post.views) }} views</small></span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+    @case ('posts') {
+      <div class="demo-content">
+        @if (currentPost(); as post) {
+          <button class="back-link" type="button" (click)="selectedPost.set(null)"><svg lucideArrowLeft [size]="16" aria-hidden="true"/> All posts</button>
+          <div class="post-detail">
+            <img [src]="post.image" alt="" width="360" height="270" loading="lazy">
+            <div><p class="detail-meta">{{ post.platform }} · {{ post.creator }}</p><h3>{{ post.title }}</h3>
+              <div class="detail-counts"><div><span>Views</span><strong>{{ formatCount(post.views) }}</strong></div><div><span>Interactions</span><strong>{{ formatCount(post.interactions) }}</strong></div></div>
+            </div>
+          </div>
+        } @else {
+          <div class="demo-heading"><div><p>Summer launch</p><h3>Tracked posts</h3></div><span class="status">3 posts</span></div>
+          <div class="post-list">
+            @for (post of posts; track post.title; let i = $index) {
+              <button class="post-row" type="button" (click)="openPost(i)">
+                <img [src]="post.image" alt="" width="90" height="68" loading="lazy">
+                <span class="post-name"><strong>{{ post.title }}</strong><small>{{ post.platform }} · {{ post.creator }}</small></span>
+                <span class="post-views">{{ formatCount(post.views) }}<small>views</small></span>
+                <svg lucideArrowRight [size]="17" aria-hidden="true"/>
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
+    @case ('report') {
+      <div class="demo-content">
+        <div class="demo-heading"><div><p>Summer launch</p><h3>Campaign report</h3></div></div>
+        <div class="audience-switch" aria-label="Report audience">
+          <button type="button" [attr.aria-pressed]="reportAudience() === 'partner'" (click)="reportAudience.set('partner')">Partner view</button>
+          <button type="button" [attr.aria-pressed]="reportAudience() === 'internal'" (click)="reportAudience.set('internal')">Internal view</button>
+        </div>
+        <div class="report-summary" aria-live="polite">
+          <svg lucideFileText [size]="22" aria-hidden="true"/>
+          <div><strong>Summer launch recap</strong><p>1,240,000 views · 68,400 interactions · 3 posts</p>
+            @if (reportAudience() === 'internal') {
+              <p class="private-note">Internal note · Review creator costs before sharing.</p>
+            } @else {
+              <p>Partner view shows the campaign results. Internal notes are hidden.</p>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  }
+  <div class="demo-foot">Interactive example <span>·</span> Illustrative data</div>
+</div>
