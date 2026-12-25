@@ -35,6 +35,7 @@ import { AuthService } from '../services/auth.service';
 import { ConvergeMarkComponent } from '../components/converge-mark.component';
 import { ConfirmModalComponent } from '../components/confirm-modal.component';
 import { BulkReelsImportComponent } from '../components/bulk-reels-import.component';
+import { WorkspaceEmptyStateComponent } from '../components/workspace-empty-state.component';
 import { DashboardExitAware, DashboardExitController } from '../services/auth.guard';
 import { ThemePreference, ThemeService } from '../services/theme.service';
 import {
@@ -98,6 +99,7 @@ interface SearchHit {
     FormsModule,
       ConfirmModalComponent,
       BulkReelsImportComponent,
+    WorkspaceEmptyStateComponent,
     ConvergeMarkComponent,
     LucideHouse,
     LucideClock,
@@ -980,19 +982,16 @@ interface SearchHit {
 
                     <div class="divide-y border-t border-b km-border">
                       @if (ov.campaigns.length === 0) {
-                        <div class="py-12 text-center">
-                          <p class="text-[13px] km-muted">No campaigns yet.</p>
-                          @if (activeAssignedCategories().length > 0) {
-                            <button type="button" (click)="openModal('add-campaign')"
-                                    class="mt-3 h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer transition-colors">
-                              Create your first campaign
-                            </button>
-                          } @else if (isOrgManager()) {
+                        <div>
+                          <app-workspace-empty-state kind="campaigns" title="No campaigns yet" description="Organize creator work and deliverables into a campaign." [actionLabel]="activeAssignedCategories().length > 0 ? 'Create campaign' : ''" (action)="openModal('add-campaign')" />
+                          @if (activeAssignedCategories().length === 0 && isOrgManager()) {
+                            <div class="text-center pb-6">
                             <p class="mt-2 text-[12px] km-muted">An active category is required before setting up a campaign.</p>
                             <button type="button" (click)="openCollection('categories-list')"
                                     class="mt-3 h-8 px-3.5 rounded-[8px] text-[13px] font-medium km-primary-btn cursor-pointer transition-colors">
                               Manage categories
                             </button>
+                            </div>
                           }
                         </div>
                       } @else {
@@ -1041,7 +1040,7 @@ interface SearchHit {
 
                     <div class="divide-y border-t border-b km-border">
                       @if (ov.creators.length === 0) {
-                        <div class="py-12 text-center text-[13px] km-muted">No creators yet.</div>
+                        <app-workspace-empty-state kind="creators" title="No creators yet" description="Add a creator to track their posts and keep their social profiles together." [actionLabel]="canCreateCreator() ? 'Add creator' : ''" (action)="openModal('add-creator')" />
                       } @else {
                         @for (cr of ov.creators; track cr.id) {
                           <button type="button" (click)="openCreator(cr.id)"
@@ -1096,7 +1095,7 @@ interface SearchHit {
 
                     <div class="divide-y border-t border-b km-border">
                       @if (reports().length === 0) {
-                        <div class="py-12 text-center text-[13px] km-muted">No shared report links created yet.</div>
+                        <app-workspace-empty-state kind="reports" title="No shared reports yet" description="Create a link to share selected campaign results with your team or partners." actionLabel="Create share link" (action)="openModal('create-report')" />
                       } @else {
                         @for (rep of reports(); track rep.id) {
                           <div class="py-3.5 px-2 flex items-center justify-between gap-4 km-border">
@@ -1343,7 +1342,7 @@ interface SearchHit {
                     @if (step2Tab() === 'deliverables') {
                       <div class="divide-y border-t border-b km-border">
                         @if (camp.deliverables.length === 0) {
-                          <div class="py-12 text-center text-[13px] km-muted">No deliverables added yet.</div>
+                          <app-workspace-empty-state kind="deliverables" title="No deliverables yet" description="Add a public post to start tracking this campaign." [actionLabel]="camp.canWrite ? 'Add deliverable' : ''" (action)="openAddDeliverable(camp.campaign.id, camp.campaign.owningCategoryId)" />
                         } @else {
                           @for (d of camp.deliverables; track d.id) {
                             <button type="button" (click)="openDeliverable(d.id)"

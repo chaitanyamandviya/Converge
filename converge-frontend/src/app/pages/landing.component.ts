@@ -6,6 +6,7 @@ import { AuthService } from '../services/auth.service';
 import { SeoService } from '../services/seo.service';
 import { ThemeService } from '../services/theme.service';
 import { ConvergeMarkComponent } from '../components/converge-mark.component';
+import { CampaignSceneComponent } from '../components/campaign-scene.component';
 
 interface FaqItem {
   id: string;
@@ -17,13 +18,13 @@ interface FaqItem {
   selector: 'app-landing',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterLink, ConvergeMarkComponent, LucideArrowLeftRight, LucideBriefcaseBusiness, LucideChartLine, LucideFileText, LucideLink2, LucideMoon, LucideSun, LucideUsers],
+  imports: [CommonModule, RouterLink, ConvergeMarkComponent, CampaignSceneComponent, LucideArrowLeftRight, LucideBriefcaseBusiness, LucideChartLine, LucideFileText, LucideLink2, LucideMoon, LucideSun, LucideUsers],
   template: `
     <div class="story-landing min-h-screen overflow-x-clip">
         <header class="story-nav"><a routerLink="/" class="story-brand" aria-label="Converge home"><app-converge-mark [size]="38" aria-hidden="true"></app-converge-mark></a><nav aria-label="Page sections"><a href="#story" (click)="scrollTo('story', $event)">The problem</a><a href="#how" (click)="scrollTo('how', $event)">How it works</a><a href="#together" (click)="scrollTo('together', $event)">For teams</a></nav><div class="story-nav-actions"><button type="button" class="story-theme-toggle" (click)="theme.toggle()" [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'" [title]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">@if(theme.theme() === 'dark'){<svg lucideSun [size]="17" [strokeWidth]="1.8" aria-hidden="true"></svg>}@else{<svg lucideMoon [size]="17" [strokeWidth]="1.8" aria-hidden="true"></svg>}</button>@if(auth.isAuthenticated()){<a [routerLink]="dashboardRoute()" class="story-login">{{ dashboardRoute() === '/onboarding' ? 'Continue setup' : 'Open workspace' }}</a>}@else{<a routerLink="/auth" class="story-login">Sign in</a><a routerLink="/auth" [queryParams]="{mode:'signup'}" class="story-nav-cta">Get started</a>}</div></header>
           <section class="story-hero">
             <div class="story-hero-copy"><h1>Every post has a story.<br><em>Bring it together.</em></h1><p class="story-lede">A creator posts. The numbers move. The team needs answers. Converge turns scattered links and stale screenshots into one live campaign everyone can trust.</p><div class="story-hero-actions">@if(auth.isAuthenticated()){<a [routerLink]="dashboardRoute()" class="story-primary">{{ dashboardRoute() === '/onboarding' ? 'Continue setup' : 'Open your workspace' }}</a>}@else{<a routerLink="/auth" [queryParams]="{mode:'signup'}" class="story-primary">Create your account</a>}</div><p class="story-note"><span>Public post links</span><i aria-hidden="true"></i><span>Campaign metrics in one view</span></p><a class="story-text-link" href="#story" (click)="scrollTo('story', $event)">See how it comes together</a></div>
-<div class="story-hero-art" aria-label="Campaign illustration showing creator posts coming together in a shared live report"><img src="/converge-campaign-flow.svg" alt="A creator's public post and campaign metrics flow into one report shared with the team."><span class="art-index">POST LINK · LIVE METRICS · SHARED REPORT</span></div>
+            <div class="story-hero-art"><app-campaign-scene></app-campaign-scene></div>
           </section>
 
           <section id="story" class="problem-story"><div class="problem-copy"><p class="story-kicker">THE OLD WAY</p><h2>A post goes live.<br>Then the follow-ups begin.</h2><p>One creator sends a screenshot. Another forgets. Views change while the spreadsheet stays still. The agency makes a report, the brand asks for an update, and someone starts reconciling numbers again.</p><p class="problem-punch">The campaign is moving.<br><b>The story is scattered.</b></p></div><div class="inbox-illustration" role="img" aria-label="Screenshots and update requests scattered across messages and a campaign spreadsheet"><div class="inbox-note note-a"><span>CREATOR · 10:42</span><b>Here's the screenshot!</b><div class="fake-thumb"><i></i><i></i><i></i></div></div><div class="inbox-note note-b"><span>TEAM · 11:06</span><b>Is this the latest view count?</b><div class="fake-skeleton"></div></div><div class="inbox-sheet"><div>Campaign tracker <span>···</span></div><section><i></i><i></i><i></i></section><section><i></i><i></i><i></i></section><section><i></i><i></i><i></i></section><small>3 versions · 2 channels · 1 Friday deadline</small></div></div></section>
