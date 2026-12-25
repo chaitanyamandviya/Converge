@@ -21,6 +21,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -207,6 +209,15 @@ public class InstagramGraphService {
         return String.valueOf(count);
     }
 
+    private static String tokenFingerprint(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
+    }
+
     String computeAppSecretProof(String token) {
         String secret = properties.getAppSecret();
         if (secret == null || secret.isBlank() || token == null || token.isBlank()) {
@@ -326,14 +337,15 @@ public class InstagramGraphService {
         int firstPageLimit = Math.min(safeLimit, 50);
         String username = stripAt(rawHandle);
         if (creatorOAuthToken != null && !creatorOAuthToken.isBlank()) {
-            String oauthKey = "oauth_media:" + username + ":" + safeLimit;
+            String tokenScope = tokenFingerprint(creatorOAuthToken);
+            String oauthKey = "oauth_media:" + username + ":" + safeLimit + ":" + tokenScope;
             MediaPageResult cachedOAuth = mediaPageCache.get(oauthKey);
             if (cachedOAuth != null) {
                 return cachedOAuth.items();
             }
             for (int candidateSize : new int[]{100, 50}) {
                 if (candidateSize >= safeLimit) {
-                    MediaPageResult cachedLarger = mediaPageCache.get("oauth_media:" + username + ":" + candidateSize);
+                    MediaPageResult cachedLarger = mediaPageCache.get("oauth_media:" + username + ":" + candidateSize + ":" + tokenScope);
                     if (cachedLarger != null) {
                         List<Map<String, Object>> all = cachedLarger.items();
                         return all.size() > safeLimit ? all.subList(0, safeLimit) : all;
@@ -512,7 +524,7 @@ public class InstagramGraphService {
             throw new IllegalStateException("Instagram access token is required.");
         }
 
-        String cacheKey = "media_ins:" + igMediaId + ":" + effectiveBase;
+        String cacheKey = "media_ins:" + igMediaId + ":" + effectiveBase + ":" + tokenFingerprint(token);
         Map<String, Object> cached = mediaInsightsCache.get(cacheKey);
         if (cached != null) {
             return cached;

@@ -29,6 +29,25 @@ class InstagramGraphServiceTest {
     private MockRestServiceServer mockServer;
     private InstagramGraphService service;
 
+    @Test
+    void mediaInsightsCacheIsScopedToTheAccessToken() {
+        String media = """
+                {"id":"1801234567890","media_type":"VIDEO","media_product_type":"REELS"}
+                """;
+        for (String token : List.of("first-token", "second-token")) {
+            int views = token.equals("first-token") ? 100 : 200;
+            mockServer.expect(requestTo(containsString("/1801234567890?")))
+                    .andExpect(header("Authorization", "Bearer " + token))
+                    .andRespond(withSuccess(media, MediaType.APPLICATION_JSON));
+            mockServer.expect(requestTo(containsString("/1801234567890/insights?")))
+                    .andExpect(header("Authorization", "Bearer " + token))
+                    .andRespond(withSuccess("{\"data\":[{\"name\":\"views\",\"values\":[{\"value\":" + views + "}]}]}", MediaType.APPLICATION_JSON));
+        }
+        assertEquals(100L, service.fetchMediaInsights("1801234567890", "first-token", null).get("viewsCount"));
+        assertEquals(200L, service.fetchMediaInsights("1801234567890", "second-token", null).get("viewsCount"));
+        mockServer.verify();
+    }
+
     @BeforeEach
     void setUp() {
         properties = new InstagramProperties();

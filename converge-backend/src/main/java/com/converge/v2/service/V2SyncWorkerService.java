@@ -44,6 +44,8 @@ public class V2SyncWorkerService {
 
     @Value("${app.v2.sync-worker.enabled:true}")
     private boolean workerEnabled = true;
+    @Value("${app.v2.sync-worker.instagram-on-demand-enabled:false}")
+    private boolean instagramOnDemandEnabled;
     @Value("${app.external-api.youtube-daily-global-budget-units:8500}")
     private int youtubeGlobalDailyBudget = 8500;
     @Value("${app.external-api.youtube-daily-workspace-budget-units:2500}")
@@ -99,12 +101,14 @@ public class V2SyncWorkerService {
 
     @Scheduled(fixedDelayString = "${app.v2.sync-worker.poll-ms:15000}", initialDelayString = "20000")
     public void pollAndProcess() {
-        if (!workerEnabled || !running.compareAndSet(false, true)) return;
+        if ((!workerEnabled && !instagramOnDemandEnabled) || !running.compareAndSet(false, true)) return;
         try {
-            enqueueDueAdaptiveSyncs();
-            processProviderBatch("YOUTUBE", 50);
-            processProviderBatch("INSTAGRAM_OAUTH", 10);
-            processProviderBatch("INSTAGRAM_BD", 10);
+            if (workerEnabled) enqueueDueAdaptiveSyncs();
+            // Priority 10 is reserved for user-requested imports and refreshes.
+            int minPriority = workerEnabled ? 0 : 10;
+            if (workerEnabled) processProviderBatch("YOUTUBE", 50, minPriority);
+            processProviderBatch("INSTAGRAM_OAUTH", 10, minPriority);
+            processProviderBatch("INSTAGRAM_BD", 10, minPriority);
         } catch (Exception ex) {
             log.warn("V2 sync worker cycle error ({})", ex.getClass().getSimpleName());
         } finally {
@@ -134,8 +138,8 @@ public class V2SyncWorkerService {
                 workspaceId.toString(), normalized, units, globalBudget, workspaceBudget);
     }
 
-    public int processProviderBatch(String provider, int limit) {
-        List<V2SyncJob> jobs = claimJobs(provider, limit);
+    public int processProviderBatch(String provider, int limit, int minPriority) {
+        List<V2SyncJob> jobs = claimJobs(provider, limit, minPriority);
         if (jobs.isEmpty()) return 0;
 
         Instant now = Instant.now();
@@ -230,9 +234,9 @@ public class V2SyncWorkerService {
         return Math.max(1, deliverables.size() * 3);
     }
 
-    private List<V2SyncJob> claimJobs(String provider, int limit) {
+    private List<V2SyncJob> claimJobs(String provider, int limit, int minPriority) {
         try {
-            return syncJobRepo.claimBatchSkipLocked(provider, Instant.now(), limit);
+            return syncJobRepo.claimBatchSkipLocked(provider, Instant.now(), minPriority, limit);
         } catch (Exception ex) {
             // An unlocked claim is unsafe once more than one application instance exists.
             // Tests using H2 should exercise result processing directly instead.

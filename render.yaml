@@ -60,6 +60,8 @@ services:
         value: "true"
       - key: V2_SYNC_WORKER_ENABLED
         value: "false"
+      - key: V2_INSTAGRAM_ON_DEMAND_SYNC_ENABLED
+        value: "true"
       - key: INSTAGRAM_AUTO_SYNC_ENABLED
         value: "false"
       - key: INSTAGRAM_CREATOR_MARKETPLACE_ENABLED

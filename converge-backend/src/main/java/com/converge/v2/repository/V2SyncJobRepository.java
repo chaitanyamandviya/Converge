@@ -15,6 +15,7 @@ public interface V2SyncJobRepository extends JpaRepository<V2SyncJob, UUID> {
             SELECT * FROM v3_sync_jobs
             WHERE provider = :provider
               AND status IN ('PENDING', 'RETRY_WAIT')
+              AND priority >= :minPriority
               AND next_run_at <= :now
             ORDER BY priority DESC, next_run_at ASC
             LIMIT :limit
@@ -23,6 +24,7 @@ public interface V2SyncJobRepository extends JpaRepository<V2SyncJob, UUID> {
     List<V2SyncJob> claimBatchSkipLocked(
             @Param("provider") String provider,
             @Param("now") Instant now,
+            @Param("minPriority") int minPriority,
             @Param("limit") int limit);
 
     List<V2SyncJob> findTop50ByProviderAndStatusInAndNextRunAtLessThanEqualOrderByPriorityDescNextRunAtAsc(
