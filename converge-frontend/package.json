@@ -4,10 +4,11 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve --proxy-config proxy.conf.json",
-    "build": "node scripts/check-copy.mjs && node scripts/ng-build.mjs && node scripts/postbuild-seo.mjs && node scripts/postbuild-runtime-config.mjs",
+    "build": "node scripts/check-copy.mjs && node scripts/check-design-tokens.mjs && node scripts/ng-build.mjs && node scripts/postbuild-seo.mjs && node scripts/postbuild-runtime-config.mjs",
     "check:copy": "node scripts/check-copy.mjs",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "check:design": "node scripts/check-design-tokens.mjs"
   },
   "private": true,
   "packageManager": "npm@12.2.2",

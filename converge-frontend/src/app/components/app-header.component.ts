@@ -13,10 +13,10 @@ import { ConvergeMarkComponent } from './converge-mark.component';
       [ngClass]="elevated()
         ? 'bg-cv-canvas/95 border-cv-border'
         : 'bg-cv-canvas/85 border-transparent'">
-      <div class="h-12 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
+      <div class="h-[var(--ui-header-height)] w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
         <div class="flex items-center gap-4 min-w-0">
           <a [routerLink]="brandLink()" class="flex items-center gap-2.5 shrink-0 group text-cv-ink">
-            <app-converge-mark [size]="24" class="transition-transform duration-300 group-hover:-rotate-6" />
+            <app-converge-mark [size]="30" class="transition-transform duration-300 group-hover:-rotate-6" />
           </a>
           <ng-content select="[header-left]"></ng-content>
         </div>

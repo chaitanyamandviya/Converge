@@ -1,0 +1,163 @@
+/* Shared Converge interface tokens and controls. Load after the legacy styles. */
+:root {
+  --ui-font: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 10px;
+  --ui-radius-lg: 14px;
+  --ui-control-height: 40px;
+  --ui-header-height: 60px;
+  --ui-solid: #c83d24;
+  --ui-solid-hover: #a9321e;
+  --ui-on-solid: #ffffff;
+  --ui-focus: var(--cv-accent);
+  --ui-shadow: 0 8px 28px var(--cv-shadow-ink);
+  --ui-heading-tracking: -.015em;
+  --ui-ease: cubic-bezier(.2, 0, 0, 1);
+}
+.dark {
+  --ui-solid: #c83d24;
+  --ui-solid-hover: #a9321e;
+  --ui-focus: #ff795f;
+}
+body { font-family: var(--ui-font); }
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+:where(.kumo-shell, .auth-page, .legal-page) :is(h1, h2, h3) {
+  font-family: var(--ui-font);
+  letter-spacing: var(--ui-heading-tracking);
+}
+:where(.ui-button, .legal-header-cta, .auth-header-link, .workspace-empty-action) {
+  border-radius: var(--ui-radius-sm);
+  font-family: var(--ui-font);
+  font-weight: 600;
+  transition: background-color 150ms var(--ui-ease), border-color 150ms var(--ui-ease), color 150ms var(--ui-ease);
+}
+.ui-button-primary,
+.auth-page .auth-form-card button[type="submit"],
+.legal-page .legal-header-cta,
+button.km-primary-btn {
+  background: var(--ui-solid);
+  color: var(--ui-on-solid);
+}
+.ui-button-primary:hover,
+.auth-page .auth-form-card button[type="submit"]:hover,
+.legal-page .legal-header-cta:hover,
+button.km-primary-btn:not(:disabled):hover { background: var(--ui-solid-hover); }
+button.km-primary-btn:disabled { cursor: not-allowed; }
+.kumo-shell button.km-primary-btn { background: var(--ui-solid); color: var(--ui-on-solid); }
+.kumo-shell button.km-primary-btn:not(:disabled):hover { background: var(--ui-solid-hover); }
+.kumo-shell .km-input { background: var(--cv-control); border-color: var(--cv-border-strong); }
+.kumo-shell .km-input:focus { border-color: var(--ui-focus); }
+.kumo-shell > aside { background: var(--cv-surface); border-color: var(--cv-border); }
+.kumo-shell .workspace-nav button.km-row-btn {
+  position: relative;
+  min-height: 38px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--cv-ink-muted);
+  transition: background-color 150ms var(--ui-ease), color 150ms var(--ui-ease);
+}
+.kumo-shell .workspace-nav button.km-row-btn:hover {
+  background: var(--cv-hover-subtle);
+  color: var(--cv-ink);
+}
+.kumo-shell .workspace-nav button.km-row-btn.km-tile {
+  background: var(--cv-card);
+  color: var(--cv-ink);
+  box-shadow: inset 2px 0 0 var(--cv-accent);
+}
+.kumo-shell .workspace-nav button.km-row-btn.km-tile:hover { background: var(--cv-control-hover); }
+.kumo-shell .workspace-topbar {
+  background: var(--cv-canvas);
+  border-color: var(--cv-border);
+}
+.kumo-shell .workspace-title {
+  font-size: clamp(1.5rem, 2.3vw, 2rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: var(--ui-heading-tracking);
+}
+.kumo-shell .workspace-home-title {
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: var(--ui-heading-tracking);
+}
+.kumo-shell .workspace-search {
+  background: var(--cv-control);
+  border-color: var(--cv-border-strong);
+  border-radius: var(--ui-radius-md);
+}
+.kumo-shell .workspace-search:focus-within {
+  border-color: var(--ui-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-focus) 20%, transparent);
+}
+.auth-page .auth-heading h1, .legal-page .legal-heading h1 {
+  letter-spacing: var(--ui-heading-tracking);
+}
+.auth-page .auth-header-link { border-radius: var(--ui-radius-sm); }
+.scene-caption { font-family: var(--ui-font); }
+@media (prefers-reduced-motion: reduce) {
+  :root { --ui-ease: linear; }
+  :where(.ui-button, .legal-header-cta, .auth-header-link, .workspace-empty-action),
+  .kumo-shell .workspace-nav button.km-row-btn { transition: none; }
+}
+
+/* Workspace cards use the same borders and surfaces as the public product preview. */
+.workspace-home .km-tile-btn {
+  border: 1px solid var(--cv-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--cv-card);
+  min-height: 44px;
+  transition: background-color 150ms var(--ui-ease), border-color 150ms var(--ui-ease);
+}
+.workspace-home .km-tile-btn:hover {
+  background: var(--cv-control-hover);
+  border-color: var(--cv-border-strong);
+}
+.workspace-search-wrap { border-radius: var(--ui-radius-md); }
+.workspace-search-wrap .workspace-search {
+  min-height: 48px;
+  padding-inline: 16px;
+}
+.workspace-home .workspace-search input { font-size: 15px; }
+.workspace-home .workspace-search svg { color: var(--cv-ink-muted); }
+.workspace-home .workspace-search input:focus-visible { outline: none; }
+.workspace-home .workspace-search:focus-within {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.workspace-home .km-tile { border-color: var(--cv-border); }
+.legal-page .legal-heading h1,
+.auth-page .auth-heading h1 { font-family: var(--ui-font); font-weight: 650; }
+.ui-button-primary {
+  background: var(--ui-solid) !important;
+  color: var(--ui-on-solid) !important;
+}
+.ui-button-primary:not(:disabled):hover { background: var(--ui-solid-hover) !important; }
+@media (prefers-reduced-motion: reduce) {
+  .workspace-home .km-tile-btn { transition: none; }
+}
+
+/* Adapt the home modules to the available workspace width, including the sidebar. */
+.workspace-home { container-type: inline-size; }
+.workspace-home .workspace-home-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+@container (min-width: 560px) {
+  .workspace-home .workspace-home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 800px) {
+  .workspace-home .workspace-home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 920px) {
+  .workspace-home .workspace-home-org { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+:root { --ui-accent-text: #ad351f; }
+.dark { --ui-accent-text: #ff795f; }
+
+:root { --cv-ink-subtle: #657079; }
+.dark { --cv-ink-subtle: #959da3; }

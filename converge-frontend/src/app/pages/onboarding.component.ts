@@ -56,7 +56,7 @@ import { ThemeToggleComponent } from '../components/theme-toggle.component';
               <p class="mt-2 text-sm text-cv-danger-ink" role="alert">{{ error() }}</p>
             }
             <button type="submit" [disabled]="loading()"
-              class="mt-5 h-10 w-full rounded-[6px] bg-cv-accent px-5 text-sm font-semibold text-cv-on-accent transition hover:bg-cv-accent-hover disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cv-accent focus-visible:ring-offset-2">
+              class="ui-button-primary mt-5 h-10 w-full rounded-[6px] bg-cv-accent px-5 text-sm font-semibold text-cv-on-accent transition hover:bg-cv-accent-hover disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cv-accent focus-visible:ring-offset-2">
               {{ loading() ? 'Setting up…' : 'Create workspace' }}
             </button>
           </form>

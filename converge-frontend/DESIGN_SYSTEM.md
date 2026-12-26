@@ -64,3 +64,32 @@ Light and dark themes share the same semantic roles on every route, including au
 ## Review checklist
 
 Before a UI change is complete, inspect the route at desktop and mobile widths in both themes. Confirm the content hierarchy, shared tokens, hover and focus visibility, empty/loading/error states, and reduced-motion behavior. Check that no page introduces a second brand accent, one-off font, duplicate logo wordmark, or unlabelled icon-only action.
+
+## Shared implementation and checks
+
+The shared palette lives in src/styles.css. Interface geometry, action colors,
+focus treatment and workspace patterns live in src/converge-design-system.css,
+which is loaded after the base styles. Use the semantic variables rather than
+introducing page-specific palettes.
+
+- Use DM Sans and the shared type scale. Keep heading tracking modest and
+  body text at normal tracking.
+- Use canvas for the page, card for raised surfaces, control for fields and
+  border for separators. The dark theme supplies corresponding values.
+- Reserve the orange accent for primary actions, active navigation and focus.
+  Use the solid action tokens for white text and the accent-text token for
+  small text on the canvas.
+- Use the existing Converge mark and Lucide icons. Pair icon-only controls with
+  accessible labels.
+- Keep the public hero photography expressive. Its overlay and text colors
+  provide contrast over images. Shared navigation and controls retain the
+  same geometry and colors as the workspace.
+- Workspace home adapts its columns to available content width. Lists and
+  detail views use the same heading and action patterns. Prefer informative
+  empty states and visible keyboard focus.
+- Respect reduced-motion preferences. Verify keyboard navigation and both
+  themes when adding a surface.
+
+Run npm run check:design to check key text contrast pairs. The check is a
+baseline for these token pairs and does not replace visual or accessibility
+testing of individual components.

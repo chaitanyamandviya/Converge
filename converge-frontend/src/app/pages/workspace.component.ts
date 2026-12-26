@@ -14,7 +14,6 @@ import {
   LucideClock,
   LucideCopy,
   LucideDownload,
-  LucideEllipsis,
   LucideExternalLink,
   LucideFileText,
   LucideFolder,
@@ -124,7 +123,6 @@ interface SearchHit {
     LucideExternalLink,
     LucideDownload,
     LucideCopy,
-    LucideEllipsis,
     LucideCircleCheck,
     LucideTrash2,
     LucideVideo
@@ -236,9 +234,9 @@ interface SearchHit {
         @if (!boot.hasWorkspace) {
           <!-- ================= ONBOARDING / PENDING INVITE GATE ================= -->
           <div class="flex-1 min-h-screen flex flex-col">
-            <header class="h-12 px-5 border-b km-border flex items-center justify-between">
+            <header class="h-[var(--ui-header-height)] px-5 border-b km-border flex items-center justify-between">
               <div class="flex items-center gap-2.5">
-                <span class="km-text flex items-center justify-center shrink-0"><app-converge-mark [size]="20" /></span>
+                <span class="km-text flex items-center justify-center shrink-0"><app-converge-mark [size]="30" /></span>
                 <span class="text-[13px] font-medium">Converge</span>
               </div>
               <div class="flex items-center gap-3 text-[13px]">
@@ -311,10 +309,10 @@ interface SearchHit {
           <aside class="hidden md:flex shrink-0 border-r km-border km-bg flex-col justify-between select-none transition-[width] duration-200 ease-out"
                  [style.width.px]="sidebarCollapsed() ? 60 : 232">
             <div>
-              <!-- Top-Left C Mark + Workspace Name (48px aligned with topbar) -->
-              <div class="h-12 px-3.5 border-b km-border flex items-center justify-between gap-2">
+              <!-- Top-left mark and workspace name -->
+              <div class="h-[var(--ui-header-height)] px-3.5 border-b km-border flex items-center justify-between gap-2">
                 <button type="button" (click)="goHome()" class="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1 text-left">
-                  <span class="km-text flex items-center justify-center shrink-0"><app-converge-mark [size]="20" /></span>
+                  <span class="km-text flex items-center justify-center shrink-0"><app-converge-mark [size]="30" /></span>
                   @if (!sidebarCollapsed()) {
                     <span class="text-[13px] font-medium truncate">{{ boot.workspace?.name }}</span>
                   }
@@ -339,7 +337,7 @@ interface SearchHit {
               }
 
               <!-- Quiet Grouped Navigation -->
-              <nav class="px-2.5 pb-4 pt-1 space-y-4 text-[13px]">
+              <nav class="workspace-nav px-2.5 pb-4 pt-1 space-y-4 text-[14px]">
                 <!-- Primary Group -->
                 <div class="space-y-0.5">
                   <button type="button" (click)="goHome()"
@@ -562,8 +560,8 @@ interface SearchHit {
 
           <!-- ================= RIGHT WORKSPACE COLUMN ================= -->
           <div class="flex-1 min-w-0 flex flex-col">
-            <!-- 48px Top Utility Bar -->
-            <header class="sticky top-0 z-30 h-12 px-3 sm:px-5 border-b km-border km-bg flex items-center justify-between gap-2 sm:gap-4">
+            <!-- Top utility bar -->
+            <header class="workspace-topbar sticky top-0 z-30 h-[var(--ui-header-height)] px-3 sm:px-5 border-b km-border km-bg flex items-center justify-between gap-2 sm:gap-4">
               <!-- Mobile Menu + Breadcrumb -->
               <div class="flex items-center gap-1.5 text-[13px] min-w-0">
                 <button type="button" (click)="mobileNavOpen.set(true)"
@@ -711,16 +709,16 @@ interface SearchHit {
 
                 <!-- ==================== STEP 1: HOME ==================== -->
                 @if (view() === 'home' && overview(); as ov) {
-                  <div class="w-full max-w-[780px] pt-6 sm:pt-12 space-y-9 km-fade">
+                  <div class="workspace-home w-full max-w-[940px] pt-6 sm:pt-12 space-y-9 km-fade">
                     <!-- Centered Headline + Double-Bezel Command Search -->
                     <div class="text-center space-y-5">
-                      <h1 class="text-[26px] font-semibold tracking-[-0.025em]">
+                      <h1 class="workspace-home-title">
                         {{ isOrgManager() ? ov.workspace.name : primaryCategoryLabel() }}
                       </h1>
 
                       <div class="relative max-w-[680px] mx-auto">
-                        <div class="p-1 rounded-[8px] km-tile">
-                          <div class="km-search-shell h-11 px-3.5 rounded-[8px] border flex items-center gap-2.5">
+                        <div class="workspace-search-wrap">
+                          <div class="workspace-search km-search-shell h-11 px-3.5 rounded-[8px] border flex items-center gap-2.5">
                             <svg lucideSearch [size]="16" [strokeWidth]="1.65" class="opacity-45 shrink-0"></svg>
                             <input #heroSearchInput type="text" [(ngModel)]="searchTerm"
                                    placeholder="Search categories, campaigns, or creators"
@@ -751,7 +749,7 @@ interface SearchHit {
                     </div>
 
                     <!-- 3-Column Cloudflare Home Modules -->
-                    <div class="grid grid-cols-1 md:grid-cols-3 2xl:grid-cols-4 gap-7 pt-2">
+                    <div class="workspace-home-grid grid pt-2" [class.workspace-home-org]="isOrgManager()">
                       <!-- Column 1: Categories (ORG_MANAGER) or Campaigns (CATEGORY_MANAGER) -->
                       <div class="space-y-2.5">
                         <div class="flex items-center justify-between text-[13px]">
@@ -760,7 +758,6 @@ interface SearchHit {
                             <span>{{ isOrgManager() ? 'Categories' : 'Campaigns' }}</span>
                             <svg lucideChevronRight [size]="14" [strokeWidth]="1.75" class="opacity-45"></svg>
                           </button>
-                          <svg lucideEllipsis [size]="14" [strokeWidth]="1.75" class="opacity-35"></svg>
                         </div>
 
                         <div class="space-y-1.5">
@@ -804,7 +801,6 @@ interface SearchHit {
                             <span>{{ isOrgManager() ? 'Active campaigns' : 'Creators' }}</span>
                             <svg lucideChevronRight [size]="14" [strokeWidth]="1.75" class="opacity-45"></svg>
                           </button>
-                          <svg lucideEllipsis [size]="14" [strokeWidth]="1.75" class="opacity-35"></svg>
                         </div>
 
                         <div class="space-y-1.5">
@@ -896,7 +892,7 @@ interface SearchHit {
                   <div class="w-full max-w-[920px] space-y-6 km-fade">
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">Categories</h1>
+                        <h1 class="workspace-title">Categories</h1>
                         <p class="text-[13px] km-muted mt-0.5">{{ activeCategories().length }} active categor{{ activeCategories().length === 1 ? 'y' : 'ies' }} across {{ ov.workspace.name }}@if (archivedCategories().length > 0) { <span> · {{ archivedCategories().length }} archived</span> }</p>
                       </div>
                       @if (isOrgManager()) {
@@ -963,7 +959,7 @@ interface SearchHit {
                   <div class="w-full max-w-[920px] space-y-6 km-fade">
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">Campaigns</h1>
+                        <h1 class="workspace-title">Campaigns</h1>
                         <p class="text-[13px] km-muted mt-0.5">{{ ov.campaigns.length }} active &amp; shared campaign{{ ov.campaigns.length === 1 ? '' : 's' }}</p>
                       </div>
                       <div class="flex items-center gap-2">
@@ -1027,7 +1023,7 @@ interface SearchHit {
                   <div class="w-full max-w-[920px] space-y-6 km-fade">
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">Creators</h1>
+                        <h1 class="workspace-title">Creators</h1>
                         <p class="text-[13px] km-muted mt-0.5">{{ ov.creators.length }} creator{{ ov.creators.length === 1 ? '' : 's' }} tracked across campaigns and standalone posts</p>
                       </div>
                       @if (canCreateCreator()) {
@@ -1077,7 +1073,7 @@ interface SearchHit {
                   <div class="w-full max-w-[920px] space-y-6 km-fade">
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">Reports</h1>
+                        <h1 class="workspace-title">Reports</h1>
                         <p class="text-[13px] km-muted mt-0.5">Shareable live report links and CSV exports.</p>
                       </div>
                       <div class="flex items-center gap-2">
@@ -1136,7 +1132,7 @@ interface SearchHit {
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
                         <div class="flex items-center gap-2.5">
-                          <h1 class="text-[22px] font-semibold tracking-[-0.02em]">{{ cd.category.name }}</h1>
+                          <h1 class="workspace-title">{{ cd.category.name }}</h1>
                           @if (cd.category.status === 'ARCHIVED') { <span class="px-2 py-0.5 rounded-full border km-border-med text-[10px] uppercase tracking-wide km-muted">Archived</span> }
                         </div>
                         <p class="text-[13px] km-muted mt-0.5">
@@ -1299,7 +1295,7 @@ interface SearchHit {
                   <div class="w-full max-w-[920px] space-y-6 km-fade">
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">{{ camp.campaign.name }}</h1>
+                        <h1 class="workspace-title">{{ camp.campaign.name }}</h1>
                         <p class="text-[13px] km-muted mt-0.5">
                           {{ campCategoryLine(camp) }} · {{ fmtNum(camp.totals.totalViews) }} views
                         </p>
@@ -1410,7 +1406,7 @@ interface SearchHit {
                   <div class="w-full max-w-[920px] space-y-6 km-fade">
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">{{ cd.creator.displayName }}</h1>
+                        <h1 class="workspace-title">{{ cd.creator.displayName }}</h1>
                         <div class="text-[13px] km-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                           @for (account of cd.socialAccounts || []; track account.id) {
                             <span class="inline-flex items-center gap-1.5" [attr.aria-label]="fmtPlatform(account.platform) + ' ' + account.handle" [title]="fmtPlatform(account.platform) + ' ' + account.handle">
@@ -1488,7 +1484,7 @@ interface SearchHit {
                   <div class="w-full max-w-[820px] space-y-7 km-fade">
                     <div class="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">{{ d.title || 'Tracked deliverable' }}</h1>
+                        <h1 class="workspace-title">{{ d.title || 'Tracked deliverable' }}</h1>
                         <p class="text-[13px] km-muted mt-0.5">
                           {{ d.creator?.displayName || d.creatorName || 'Creator' }} · {{ fmtPlatform(d.platform) }}
                           @if (d.publishedAt) { · {{ d.publishedAt | date:'MMM d, y' }} }

@@ -54,3 +54,5 @@
   .hero-art>img { animation:none; }
   .primary,.header-cta { transition:none; }
 }
+.step-number { color: var(--ui-accent-text); }
+.landing h3 { letter-spacing: var(--ui-heading-tracking); }
